@@ -219,6 +219,100 @@ class TestDatosDudosos(unittest.TestCase):
         self.assertNotIn("Atencion", r["resumen"])
 
 
+class TestFormulario(unittest.TestCase):
+    def _form(self, pasos, **extra):
+        return normalizar_analisis({"categoria": "formulario", "tipo_documento": "Formulario de registro",
+                                    "resumen": "r", "pasos": pasos, **extra})
+
+    def test_formulario_completo(self):
+        r = self._form(
+            [
+                "Campo 'Nombres y apellidos': escribe tu nombre completo, está en tu cédula.",
+                "Campo 'NSS': escribe tu número de seguro social, está en tu carnet del INSS.",
+                "Campo 'Contraseña': inventa una clave segura",
+                "Campo 'PIN': escribe tu PIN de 4 dígitos. Escribe esto tu mismo, no lo compartas con nadie.",
+                "Campo 'Número de cuenta bancaria': escribe tu cuenta para el depósito, está en tu libreta del banco.",
+            ],
+            aviso="Revisa bien.",
+            requiere_verificacion=False,
+        )
+        self.assertEqual(r["categoria"], "formulario")
+        self.assertEqual(r["aviso"], "Revisa todo antes de enviar o entregar el formulario.")  # fixed, not the model's
+        self.assertFalse(r["requiere_verificacion"])
+        nota = "Escribe esto tú mismo, no lo compartas con nadie."
+        self.assertNotIn(nota, r["pasos"][0])
+        self.assertNotIn(nota, r["pasos"][1])
+        self.assertEqual(r["pasos"][2], f"Campo 'Contraseña': inventa una clave segura. {nota}")
+        self.assertEqual(r["pasos"][3].count("no lo compartas"), 1)  # already there (without accent): not repeated
+        self.assertTrue(r["pasos"][4].endswith(f"libreta del banco. {nota}"))
+
+    def test_formulario_hasta_10_pasos_y_otros_8(self):
+        doce = [f"Campo 'C{i}': escribe el dato {i}." for i in range(12)]
+        self.assertEqual(len(self._form(doce)["pasos"]), 10)
+        self.assertEqual(len(normalizar_analisis({"categoria": "tramite", "pasos": doce})["pasos"]), 8)
+
+    def test_campos_estructurados_arman_los_pasos(self):
+        r = self._form([], campos=[
+            {"nombre": "NSS", "que_escribir": "escribe tu número de seguro social",
+             "donde_encontrarlo": "está en tu carnet del INSS", "privado": False},
+            {"nombre": "Número de cédula *", "que_escribir": "escribe el número de tu cédula.",
+             "donde_encontrarlo": "está en la tercera parte del formulario", "privado": False},
+            {"nombre": "Clave", "que_escribir": "inventa una clave", "donde_encontrarlo": "la eliges tú"},
+        ])
+        self.assertEqual(r["pasos"], [
+            "Campo 'NSS': escribe tu número de seguro social, está en tu carnet del INSS.",
+            # Useless "donde" ("tercera parte del formulario") replaced by the known document.
+            "Campo 'Número de cédula': escribe el número de tu cédula, está en tu cédula.",
+            "Campo 'Clave': inventa una clave, la eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
+        ])
+
+    def test_12_campos_agrupa_faciles_y_conserva_privados(self):
+        # Real failure: 12 fields, the model did not group and the cut at 10 dropped Contraseña and PIN.
+        nombres = ["Nombres", "Apellidos", "Número de cédula", "Fecha de nacimiento", "Dirección domiciliar",
+                   "Teléfono celular", "Número de seguro social (NSS)", "NIS (número de su recibo de luz)",
+                   "Número de cuenta bancaria para depósito", "Correo electrónico", "Contraseña", "PIN de 4 dígitos"]
+        campos = [{"nombre": n, "que_escribir": f"escribe {n.lower()}", "donde_encontrarlo": "lo sabes tú"}
+                  for n in nombres]
+        pasos = self._form([], campos=campos)["pasos"]
+        self.assertLessEqual(len(pasos), 10)
+        self.assertEqual(
+            pasos[0],
+            "Campos 'Nombres', 'Apellidos', 'Fecha de nacimiento', 'Dirección domiciliar', 'Teléfono celular' y "
+            "'Correo electrónico': escribe nombres, apellidos, fecha de nacimiento, dirección domiciliar, "
+            "teléfono celular y correo electrónico; lo sabes tú.",
+        )
+        privados = [p for p in pasos if p.endswith("no lo compartas con nadie.")]
+        self.assertEqual([p.split("'")[1] for p in privados],
+                         ["Número de cuenta bancaria para depósito", "Contraseña", "PIN de 4 dígitos"])
+        # Real case: the model said "lo sabes tu" for data printed on known documents.
+        self.assertEqual(pasos[1], "Campo 'Número de cédula': escribe número de cédula, está en tu cédula.")
+        self.assertIn("está en tu carnet del INSS", pasos[2])
+        self.assertIn("está en tu recibo de luz", pasos[3])
+        self.assertIn("está en tu libreta o estado de cuenta del banco", pasos[4])
+        self.assertIn("'Contraseña': escribe contraseña, lo sabes tú.", pasos[5])  # no known document: kept
+
+    def test_donde_concreto_del_modelo_no_se_reemplaza(self):
+        pasos = self._form([], campos=[{"nombre": "NSS", "que_escribir": "escribe tu NSS",
+                                        "donde_encontrarlo": "está en tu colilla de pago"}])["pasos"]
+        self.assertEqual(pasos, ["Campo 'NSS': escribe tu NSS, está en tu colilla de pago."])
+
+    def test_sobrantes_se_juntan_no_se_pierden(self):
+        campos = [{"nombre": f"Dato {i}", "que_escribir": f"escribe el dato {i}"} for i in range(13)]
+        pasos = self._form([], campos=campos)["pasos"]
+        self.assertEqual(len(pasos), 10)
+        self.assertIn("Campo 'Dato 12'", pasos[-1])
+        self.assertIn("Campo 'Dato 9'", pasos[-1])
+
+    def test_nota_solo_en_formularios(self):
+        r = normalizar_analisis({"categoria": "tramite", "pasos": ["Llevar el número de cuenta del banco."]})
+        self.assertEqual(r["pasos"], ["Llevar el número de cuenta del banco."])
+
+    def test_audio_de_formulario_termina_con_el_aviso(self):
+        doc = self._form(["Campo 'NSS': escribe tu número de seguro social, está en tu carnet del INSS."])
+        self.assertTrue(_texto_documento(doc).endswith(
+            "Recuerda: Revisa todo antes de enviar o entregar el formulario."))
+
+
 class TestCompatDocumento(unittest.TestCase):
     def test_documento_viejo(self):
         d = compat_documento({"doc_id": "1", "aviso_medico": "a"})

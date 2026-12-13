@@ -45,12 +45,33 @@ AUDIO_URL_TTL = 3600  # seconds the mp3 URL returned by POST /audio stays valid
 MAX_AUDIO_CHARS = 3000  # Polly SynthesizeSpeech limit for plain text
 POLLY_VOICE = "Lupe"  # Spanish (US); neural is not available in us-east-2, so engine=standard
 MAX_PASOS = 8
-CATEGORIAS = ("salud", "tramite", "otro")
+MAX_PASOS_FORMULARIO = 10  # one step per field, easy fields grouped
+CATEGORIAS = ("salud", "tramite", "formulario", "otro")
+AVISO_FORMULARIO = "Revisa todo antes de enviar o entregar el formulario."
+NOTA_DATO_PRIVADO = "Escribe esto tú mismo, no lo compartas con nadie."
+# Where common Nicaraguan data is printed; used when the model only says "lo sabes tu" (accents stripped).
+_DONDE_CONOCIDO = (
+    (r"\bnis\b|recibo de luz", "está en tu recibo de luz"),
+    (r"recibo de(?:l)? agua", "está en tu recibo de agua"),
+    (r"\bnss\b|seguro social|\binss\b", "está en tu carnet del INSS"),
+    (r"cuenta bancaria|numero de cuenta|\biban\b", "está en tu libreta o estado de cuenta del banco"),
+    (r"cedula", "está en tu cédula"),
+)
+# Fields that can be grouped into one step when a form has more than 10 fields (accents stripped).
+_CAMPO_FACIL_RE = re.compile(
+    r"nombre|apellido|direccion|domicilio|telefono|celular|correo|e-?mail|fecha de nacimiento|sexo|genero|edad"
+)
+# Form fields the user must fill alone (accents already stripped before matching).
+_DATO_PRIVADO_RE = re.compile(
+    r"contrasena|password|\bclave\b|\bpin\b|\bcvv\b|\bcvc\b|codigo de seguridad|codigo de verificacion"
+    r"|tarjeta de (?:credito|debito)|numero de (?:la )?tarjeta|cuenta bancaria|numero de (?:la )?cuenta|\biban\b"
+)
 PREFIJO_NO_SE_LEE = "⚠️ No se lee bien:"
 _NO_SE_LEE_RE = re.compile(r"^\W*no se lee bien\s*[:\-.,]?\s*", re.IGNORECASE)
 AVISO_POR_DEFECTO = {
     "salud": "Esta informacion no sustituye la consulta con un profesional de salud.",
     "tramite": "Confirma los requisitos, montos y fechas directamente en la institucion correspondiente.",
+    "formulario": AVISO_FORMULARIO,
     "otro": "Si tienes dudas sobre este documento, consultalo con la persona o institucion que lo emitio.",
 }
 MAX_CIERRE_AUDIO = 200  # the closing sentence of the audio stays short
@@ -61,31 +82,36 @@ AVISO_RESUMEN_VERIFICAR = (
 MIN_PARECIDO_NOMBRE = 0.8  # copied vs interpreted drug name; "Amxclvnto" vs "Amoxicilina" = 0.60
 
 SYSTEM_PROMPT = """Eres PasoClaro, un asistente que ayuda a personas en Nicaragua a entender documentos y papeles \
-del dia a dia, explicados en lenguaje muy sencillo. Aceptas dos tipos de documentos:
+del dia a dia, explicados en lenguaje muy sencillo. Aceptas tres tipos de documentos:
 - salud: recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas medicas, etc.
 - tramite: recibos de luz o agua, constancias del INSS, requisitos de cedula, matricula escolar o universitaria, \
 cartas o notificaciones oficiales, facturas, contratos, etc.
+- formulario: un formulario para llenar, en papel o en una captura de pantalla de una pagina web o app \
+(solicitudes, inscripciones, registros, fichas de matricula, formularios del INSS, etc.).
 Lee la imagen y responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
 con exactamente estas claves:
 {
-  "categoria": "salud" o "tramite" o "otro",
+  "categoria": "salud" o "tramite" o "formulario" o "otro",
   "tipo_documento": "string corto, p. ej. 'Receta medica' o 'Recibo de luz'",
   "datos_clave": [{"tipo": "medicamento" o "dosis" o "monto" o "fecha", \
 "texto_original": "copia letra por letra EXACTAMENTE lo que se ve escrito, aunque parezca un error o una abreviatura; \
 pon ? en cada caracter que no se distingue", "interpretacion": "el valor que crees que es (nombre, numero o fecha), \
 no una descripcion", "seguro": true o false}],
+  "campos": [{"nombre": "nombre del campo tal como aparece, sin asteriscos", "que_escribir": "que escribir, en \
+palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
+encuentra la persona ese dato", "privado": true o false}],
   "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
   "pasos": ["Tomar Amoxicilina 500 mg 3 veces al dia (cada 8 horas) durante 7 dias.", \
 "Pagar C$ 850.00 antes del 15/01/2027 para evitar el corte del servicio.", "..."],
   "aviso": "si es salud: recordatorio breve de que esto no sustituye la consulta con un profesional de salud, \
 mas cualquier senal de alarma relevante. Si es tramite: recordar confirmar requisitos, montos y fechas directamente \
-en la institucion correspondiente.",
+en la institucion correspondiente. Si es formulario: "Revisa todo antes de enviar o entregar el formulario.",
   "requiere_verificacion": true o false
 }
 Reglas:
 1. Usa "categoria": "otro" y "pasos": [] SOLO si la imagen no es un documento o no se puede leer; explicalo en "resumen". \
-Todo documento legible de salud o de tramite debe tener pasos.
-2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8).
+Todo documento legible de salud, tramite o formulario debe tener pasos.
+2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10).
 3. Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el \
 intervalo entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", \
 "1 vez al dia (cada 24 horas)"; nunca escribas "una vez cada 12 horas".
@@ -96,7 +122,15 @@ exactamente con "⚠️ No se lee bien:", di que parte no se lee y recomienda co
 5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. "texto_original" es una copia \
 fiel de la imagen, NO tu correccion: si dice "Amxclvnto" escribe "Amxclvnto". Marca "seguro": false si tuviste que \
 deducir o completar letras o numeros.
-6. No inventes datos que no aparezcan en el documento."""
+6. No inventes datos que no aparezcan en el documento.
+7. Si es formulario, llena "campos" con TODOS los campos del formulario, en orden, uno por campo (no agrupes, no \
+omitas ninguno, aunque sean mas de 10), y deja "pasos": []. Fuera de los formularios, "campos" va vacio. \
+"donde_encontrarlo" dice en que documento personal esta el dato, nunca en que parte del formulario: p. ej. "está en \
+tu cédula", "está en tu carnet del INSS", "está en tu recibo de luz", "está en tu libreta o estado de cuenta del \
+banco"; solo si es algo que la persona ya sabe o elige (telefono, correo, contrasena), "lo sabes tú" o "lo eliges tú". "privado": true si el campo pide \
+contrasena, PIN, clave o datos bancarios. En un formulario "datos_clave" va vacio salvo montos o fechas impresos.
+8. NUNCA escribas ni sugieras datos de la persona (nombres, numeros, fechas, contrasenas): solo explica que va en \
+cada campo. "que_escribir" nunca lleva valores de ejemplo inventados."""
 
 
 class BadRequest(Exception):
@@ -282,24 +316,124 @@ def _quien_confirma(categoria):
     return "el farmaceutico" if categoria == "salud" else "la institucion correspondiente"
 
 
+def max_pasos(categoria):
+    return MAX_PASOS_FORMULARIO if categoria == "formulario" else MAX_PASOS
+
+
+def nota_dato_privado(paso):
+    """Form steps about passwords, PINs or bank data always end telling the user to type it alone."""
+    plano = _sin_acentos(paso)
+    if not _DATO_PRIVADO_RE.search(plano) or _sin_acentos(NOTA_DATO_PRIVADO) in plano:
+        return paso
+    paso = paso.rstrip()
+    separador = " " if paso.endswith((".", "!", "?")) else ". "
+    return f"{paso}{separador}{NOTA_DATO_PRIVADO}"
+
+
+def _donde_conocido(nombre):
+    plano = _sin_acentos(nombre)
+    return next((donde for patron, donde in _DONDE_CONOCIDO if re.search(patron, plano)), "")
+
+
+def _campo(campo):
+    """Return (nombre, que, donde) cleaned up; 'donde' falls back to a known document for common Nicaraguan data."""
+    nombre = re.sub(r"\s*\*\s*", " ", str(campo.get("nombre", ""))).strip(" :")
+    que = str(campo.get("que_escribir", "")).strip().rstrip(".")
+    donde = str(campo.get("donde_encontrarlo", "")).strip().rstrip(".")
+    if "formulario" in _sin_acentos(donde):  # "esta en la primera parte del formulario" helps nobody
+        donde = ""
+    # The model answers "lo sabes tu" by default, even for data printed on a known document.
+    if not donde or re.fullmatch(r"lo (?:sabes|eliges) tu", _sin_acentos(donde)):
+        donde = _donde_conocido(nombre) or donde
+    return nombre, que, donde
+
+
+def pasos_de_formulario(campos, limite=MAX_PASOS_FORMULARIO):
+    """Build one step per form field in code, so format, grouping and privacy notes do not depend on the model.
+
+    If there are more fields than steps, the easy ones (name, address, phone...) are grouped into one step.
+    Private fields (password, PIN, bank data) are never grouped or dropped.
+    """
+    items = []
+    for c in campos or []:
+        if not isinstance(c, dict):
+            continue
+        nombre, que, donde = _campo(c)
+        if not nombre:
+            continue
+        privado = _es_verdadero(c.get("privado")) or bool(_DATO_PRIVADO_RE.search(_sin_acentos(nombre)))
+        facil = not privado and bool(_CAMPO_FACIL_RE.search(_sin_acentos(nombre)))
+        detalle = ", ".join(x for x in (que, donde) if x)
+        texto = f"Campo '{nombre}': {detalle}." if detalle else f"Campo '{nombre}'."
+        if privado:
+            texto = f"{texto} {NOTA_DATO_PRIVADO}"
+        items.append({"nombre": nombre, "que": que, "donde": donde, "texto": texto, "facil": facil})
+
+    faciles = [i for i in items if i["facil"]]
+    if len(items) > limite and len(faciles) >= 2:
+        primero = items.index(faciles[0])
+        agrupado = _paso_agrupado(faciles)
+        items = [i for i in items if not i["facil"]]
+        items.insert(primero, {"texto": agrupado})
+    return juntar_sobrantes([i["texto"] for i in items], limite)
+
+
+def _lista(partes):
+    return partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + f" y {partes[-1]}"
+
+
+def _paso_agrupado(faciles):
+    """One compact step: "Campos 'A', 'B' y 'C': escribe tu a, tu b y tu c; lo sabes tú." (each 'donde' once)."""
+    nombres = _lista([f"'{i['nombre']}'" for i in faciles])
+    ques = [i["que"] for i in faciles if i["que"]]
+    if ques and all(_sin_acentos(q).startswith("escribe ") for q in ques):
+        que = "escribe " + _lista([q[len("escribe "):] for q in ques])
+    else:
+        que = "; ".join(ques)
+    dondes = list(dict.fromkeys(i["donde"] for i in faciles if i["donde"]))  # unique, in order
+    detalle = "; ".join(x for x in (que, "; ".join(dondes)) if x) or "escribe tus datos personales"
+    return f"Campos {nombres}: {detalle}."
+
+
+def juntar_sobrantes(pasos, limite):
+    """Never drop form steps silently: whatever does not fit goes into the last step."""
+    if len(pasos) <= limite:
+        return list(pasos)
+    return list(pasos[: limite - 1]) + [" ".join(pasos[limite - 1 :])]
+
+
 def normalizar_analisis(data):
     """Enforce the response contract in code: the model does not always follow the format exactly."""
     categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
     if categoria not in CATEGORIAS:
         categoria = "otro"
+    limite = max_pasos(categoria)
+    if categoria == "formulario":
+        # Preferred: structured fields. Fallback: the model's own steps, merging the overflow instead of cutting it.
+        fuente = pasos_de_formulario(data.get("campos"), limite) or juntar_sobrantes(
+            [str(p) for p in (data.get("pasos") or []) if str(p).strip()], limite
+        )
+    else:
+        fuente = (data.get("pasos") or [])[:limite]
     pasos = []
-    for p in (data.get("pasos") or [])[:MAX_PASOS]:
+    for p in fuente:
         p = str(p).strip()
         if not p:
             continue
         # Same prefix always, whatever variant the model wrote ("No se lee bien:", "(!) no se lee bien -", ...).
         p = _NO_SE_LEE_RE.sub(PREFIJO_NO_SE_LEE + " ", p, count=1)
-        pasos.append(normalizar_frecuencias(p))
-    aviso = str(data.get("aviso") or data.get("aviso_medico") or AVISO_POR_DEFECTO[categoria])  # old: aviso_medico
+        p = normalizar_frecuencias(p)
+        if categoria == "formulario":
+            p = nota_dato_privado(p)
+        pasos.append(p)
+    if categoria == "formulario":
+        aviso = AVISO_FORMULARIO  # fixed text for forms, whatever the model wrote
+    else:
+        aviso = str(data.get("aviso") or data.get("aviso_medico") or AVISO_POR_DEFECTO[categoria])  # old: aviso_medico
     dudosos = [d for d in (data.get("datos_clave") or []) if isinstance(d, dict) and dato_dudoso(d)]
     if dudosos:
         pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria)
-        if sueltos and len(pasos) < MAX_PASOS:
+        if sueltos and len(pasos) < limite:
             pasos.insert(0, sueltos)
         elif sueltos:  # never drop a real step (the last one is often the alarm sign) to fit the warning
             aviso = f"{sueltos} {aviso}"

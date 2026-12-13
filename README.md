@@ -3,8 +3,10 @@ PasoClaro - Hackathon AWS desde cero (Código Facilito), Reto 3 Impacto Social
 
 PasoClaro ayuda a personas en Nicaragua a entender sus documentos y papeles del día a día: documentos de salud
 (recetas, órdenes de laboratorio, indicaciones de alta) y trámites (recibos de luz o agua, constancias del INSS,
-requisitos de cédula, matrícula universitaria, cartas o notificaciones oficiales). Se toma una foto del documento y la
-app devuelve un resumen en lenguaje simple, los pasos a seguir y un aviso, y lo puede leer en voz alta.
+requisitos de cédula, matrícula universitaria, cartas o notificaciones oficiales). También explica **formularios**, en
+papel o en pantalla (una foto del papel o una captura de una página web o app): qué escribir en cada campo y dónde
+encontrar ese dato. Se toma una foto del documento y la app devuelve un resumen en lenguaje simple, los pasos a seguir
+y un aviso, y lo puede leer en voz alta.
 
 ## Backend
 
@@ -31,7 +33,17 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
   seguro, si la copia tiene `?`, si el nombre copiado se parece poco al interpretado (p. ej. "Amxclvnto" leído como
   "Amoxicilina") o si los números no coinciden. Cada paso que use un dato dudoso empieza con "⚠️ No se lee bien:" y
   muestra lo que dice el papel; el resumen empieza con un aviso y `requiere_verificacion` es `true`.
-- Categoría válida (`salud`, `tramite` u `otro`), máximo 8 pasos y un `aviso` por defecto según la categoría.
+- **Formularios:** Nova devuelve la lista estructurada `campos` (nombre, qué escribir, dónde encontrarlo, si es
+  privado) y el código arma un paso por campo con el formato `Campo 'X': qué escribir, dónde encontrarlo.`
+  - Hasta 10 pasos. Si hay más campos, los fáciles (nombre, apellidos, dirección, teléfono, correo, fecha de
+    nacimiento) se agrupan en un paso; lo que aún no cabe se junta en el último paso, nunca se descarta.
+  - Contraseña, PIN, clave o datos bancarios: el paso termina con "Escribe esto tú mismo, no lo compartas con nadie."
+    y esos campos nunca se agrupan ni se recortan.
+  - Si Nova solo dice "lo sabes tú" o habla de "la parte del formulario", el código usa el documento conocido donde
+    está el dato: cédula, carnet del INSS (NSS), recibo de luz (NIS), recibo de agua, libreta o estado de cuenta del banco.
+  - `aviso` fijo: "Revisa todo antes de enviar o entregar el formulario." Nova nunca sugiere datos de la persona.
+- Categoría válida (`salud`, `tramite`, `formulario` u `otro`), máximo 8 pasos (10 en formularios) y un `aviso` por
+  defecto según la categoría.
 
 Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
 `aviso`, `categoria: "salud"` y `requiere_verificacion: false`.
@@ -56,11 +68,11 @@ Response `201`:
 
 | Campo | Descripción |
 |---|---|
-| `categoria` | `"salud"`, `"tramite"` u `"otro"` (`otro` y `pasos: []` solo si la imagen no es un documento o no se lee) |
+| `categoria` | `"salud"`, `"tramite"`, `"formulario"` u `"otro"` (`otro` y `pasos: []` solo si la imagen no es un documento o no se lee) |
 | `tipo_documento` | p. ej. `"Receta medica"`, `"Recibo de energia electrica"` |
 | `resumen` | explicación en lenguaje simple |
-| `pasos` | hasta 8 acciones; las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
-| `aviso` | salud: no sustituye la consulta médica; trámite: confirmar requisitos y fechas en la institución |
+| `pasos` | hasta 8 acciones (10 en formularios, un campo por paso); las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
+| `aviso` | salud: no sustituye la consulta médica; trámite: confirmar requisitos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario." |
 | `requiere_verificacion` | `true` si algo no se leyó con seguridad |
 
 Trámite (recibo de luz inventado):
@@ -97,6 +109,28 @@ Receta manuscrita y borrosa (los nombres y dosis no se leen con seguridad):
   ],
   "aviso": "Recuerda que esta información no reemplaza la consulta con un profesional de salud...",
   "requiere_verificacion": true
+}
+```
+
+Formulario web (captura de pantalla de un portal ficticio con 13 campos):
+
+```json
+{
+  "categoria": "formulario",
+  "tipo_documento": "Solicitud de registro de usuario",
+  "resumen": "Este es un formulario para registrarte y solicitar un subsidio. Debes llenar todos los campos con tu información personal y financiera.",
+  "pasos": [
+    "Campos 'Nombres', 'Apellidos', 'Fecha de nacimiento', 'Dirección domiciliar', 'Teléfono celular' y 'Correo electrónico': escribe tu nombre, tu apellido, tu fecha de nacimiento, tu dirección de casa, tu número de celular y tu correo electrónico; lo sabes tú.",
+    "Campo 'Número de cédula': escribe tu número de cédula, está en tu cédula.",
+    "Campo 'Número de seguro social (NSS)': escribe tu número de seguro social, está en tu carnet del INSS.",
+    "Campo 'NIS (número de su recibo de luz)': escribe tu número NIS, está en tu recibo de luz.",
+    "Campo 'Número de cuenta bancaria para depósito': escribe tu número de cuenta bancaria, está en tu libreta o estado de cuenta del banco. Escribe esto tú mismo, no lo compartas con nadie.",
+    "Campo 'Contraseña': escribe tu contraseña, lo eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
+    "Campo 'PIN de 4 dígitos': escribe tu PIN de 4 dígitos, lo eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
+    "Campo 'Acepto los términos y condiciones': marca la casilla si aceptas los términos y condiciones."
+  ],
+  "aviso": "Revisa todo antes de enviar o entregar el formulario.",
+  "requiere_verificacion": false
 }
 ```
 
@@ -201,5 +235,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 39 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 47 pruebas unitarias (requiere boto3)
 ```
