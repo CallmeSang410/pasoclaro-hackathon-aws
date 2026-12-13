@@ -3,250 +3,170 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PasoClaro — Tus documentos en pasos simples</title>
+  <title>PasoClaro</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Ir al contenido principal</a>
+  <a class="skip-link" href="#main-content" id="skip-link">Ir al contenido principal</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">PC</span>
-        <div>
-          <h1 class="brand-title">PasoClaro</h1>
-          <p class="brand-sub">Tus documentos en pasos claros y con voz</p>
-        </div>
-      </div>
-
-      <nav class="main-nav" aria-label="Navegación principal">
-        <button type="button" id="nav-upload" class="nav-btn is-active" aria-current="page">
-          Subir documento
-        </button>
-        <button type="button" id="nav-history" class="nav-btn">
-          Mis documentos
-        </button>
-      </nav>
-
-      <div class="a11y-controls" role="group" aria-label="Opciones de lectura">
-        <button type="button" id="btn-text-size" class="a11y-btn" aria-pressed="false">
-          Texto extra grande
-        </button>
-        <button type="button" id="btn-contrast" class="a11y-btn" aria-pressed="false">
-          Alto contraste
-        </button>
-      </div>
+  <main id="main-content" class="app-shell">
+    <div id="error-banner" class="error-banner is-hidden" role="alert" aria-live="assertive">
+      <p id="error-text" class="error-text"></p>
+      <button type="button" id="btn-close-error" class="error-close" aria-label="Cerrar aviso de error">✕</button>
     </div>
-  </header>
 
-  <main id="main-content" class="container main-content">
-    <div id="global-alert" class="alert-banner is-hidden" role="alert" aria-live="assertive"></div>
+    <!-- PANTALLA 1: INICIO -->
+    <section id="view-home" class="view" aria-labelledby="home-title">
+      <header class="hero-card">
+        <div class="hero-top">
+          <div class="brand-row">
+            <span class="brand-badge" aria-hidden="true">PC</span>
+            <h1 id="home-title" class="app-title">PasoClaro</h1>
+          </div>
 
-    <!-- VISTA 1: SUBIR DOCUMENTO -->
-    <section id="view-upload" class="panel" aria-labelledby="upload-heading">
-      <h2 id="upload-heading" class="section-title">Sube una foto de tu documento</h2>
-      <p class="section-lead">
-        Recetas médicas, recibos de luz o agua, trámites o formularios impresos.
-        Te lo explicamos paso a paso y en voz alta.
-      </p>
+          <div class="lang-switch" role="group" aria-label="Idioma de la aplicación" id="lang-group">
+            <button type="button" class="lang-btn is-active" data-lang="es" aria-pressed="true">Español</button>
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">English</button>
+          </div>
+        </div>
 
-      <div id="drop-zone" class="upload-box">
+        <p id="home-subtitle" class="hero-subtitle">
+          Sube una foto de tu receta, recibo, trámite o formulario y te lo explico paso a paso
+        </p>
+
         <input
           id="file-input"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif,image/*"
+          accept="image/*"
           capture="environment"
           class="sr-only"
         >
-        <label for="file-input" class="upload-trigger">
-          <span class="upload-icon" aria-hidden="true">📷</span>
-          <span class="upload-cta">Tomar foto o elegir imagen</span>
-          <span class="upload-hint">Se comprime automáticamente en tu dispositivo antes de enviarse</span>
+        <label
+          for="file-input"
+          id="btn-upload-photo"
+          class="btn btn-primary btn-hero"
+          role="button"
+          tabindex="0"
+          aria-describedby="home-subtitle"
+        >
+          <span class="btn-icon" aria-hidden="true">📷</span>
+          <span id="upload-btn-label">Tomar o subir foto</span>
         </label>
-      </div>
+      </header>
 
-      <div id="preview-box" class="preview-box is-hidden">
-        <img id="preview-img" src="" alt="Vista previa del documento seleccionado">
-        <div class="preview-meta">
-          <p id="preview-info" class="preview-info"></p>
-          <button type="button" id="btn-clear-file" class="btn btn-secondary">
-            Cambiar foto
+      <section class="history-section" aria-labelledby="history-heading">
+        <div class="section-head">
+          <h2 id="history-heading" class="section-heading">Mis documentos</h2>
+          <button type="button" id="btn-refresh-docs" class="btn btn-ghost" aria-label="Actualizar lista de documentos">
+            ↻ <span id="refresh-label">Actualizar</span>
           </button>
         </div>
-      </div>
 
-      <fieldset class="lang-fieldset">
-        <legend class="field-label">¿En qué idioma quieres la explicación?</legend>
-        <div class="lang-options">
-          <label class="radio-card">
-            <input type="radio" name="idioma" value="es" checked>
-            <span>Español (claro y sencillo)</span>
-          </label>
-          <label class="radio-card">
-            <input type="radio" name="idioma" value="en">
-            <span>English (simple steps)</span>
-          </label>
-        </div>
-      </fieldset>
+        <p id="history-status" class="muted-note is-hidden" role="status"></p>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+    </section>
 
-      <button type="button" id="btn-analyze" class="btn btn-primary btn-block" disabled>
-        Explicar este documento
-      </button>
-
-      <div id="upload-loading" class="loading-box is-hidden" role="status" aria-live="polite">
-        <div class="spinner" aria-hidden="true"></div>
-        <div>
-          <p class="loading-title">Leyendo tu documento...</p>
-          <p class="loading-sub">Esto suele tardar entre 5 y 15 segundos. No cierres esta página.</p>
-        </div>
+    <!-- PANTALLA 2: CARGANDO -->
+    <section id="view-loading" class="view is-hidden" aria-live="polite" aria-busy="true">
+      <div class="loading-card">
+        <div class="loader-ring" aria-hidden="true"></div>
+        <h2 id="loading-title" class="loading-title">Leyendo tu documento...</h2>
+        <p id="loading-subtitle" class="loading-subtitle">Esto tarda entre 5 y 20 segundos. Espera un momento.</p>
       </div>
     </section>
 
-    <!-- VISTA 2: GUÍA PASO A PASO -->
-    <section id="view-result" class="panel is-hidden" aria-labelledby="doc-title">
-      <div class="result-top-bar">
-        <button type="button" id="btn-back-upload" class="btn btn-secondary">
-          + Subir otro documento
+    <!-- PANTALLA 3: RESULTADO -->
+    <section id="view-result" class="view is-hidden" aria-labelledby="result-title">
+      <div class="result-topbar">
+        <button type="button" id="btn-new-doc" class="btn btn-secondary">
+          ← <span id="new-doc-label">Nuevo documento</span>
         </button>
-        <button type="button" id="btn-open-history" class="btn btn-secondary">
-          Ver historial
+        <button type="button" id="btn-view-photo" class="btn btn-ghost">
+          🖼️ <span id="view-photo-label">Ver foto</span>
         </button>
       </div>
 
-      <div class="doc-header">
-        <div class="badges-row">
-          <span id="doc-category" class="badge badge-category">Documento</span>
-          <span id="doc-lang-badge" class="badge badge-lang">Español</span>
-          <span id="doc-urgency-badge" class="badge badge-urgency is-hidden"></span>
+      <article class="result-card">
+        <div class="result-meta">
+          <span id="result-category" class="category-pill">💊 Salud</span>
+          <span id="result-lang-pill" class="lang-pill">Español</span>
         </div>
-        <h2 id="doc-title" class="section-title">Título del documento</h2>
-        <p id="doc-summary" class="doc-summary"></p>
-      </div>
 
-      <div id="doc-deadline-box" class="callout callout-info is-hidden"></div>
+        <h2 id="result-title" class="result-title">Documento</h2>
+        <p id="result-summary" class="result-summary"></p>
 
-      <div id="doc-verify-box" class="callout callout-warn is-hidden" role="note">
-        <strong>Atención:</strong> Parte de este documento no se leyó con total seguridad.
-        Revisa los pasos marcados con "⚠️" antes de seguirlos.
-      </div>
-
-      <div id="doc-aviso-box" class="callout callout-aviso" role="note"></div>
-
-      <!-- Acciones de voz, traducción y foto -->
-      <div class="actions-grid">
-        <button type="button" id="btn-audio-doc" class="btn btn-primary">
-          🔊 Escuchar guía completa
-        </button>
-        <button type="button" id="btn-translate" class="btn btn-secondary">
-          🌐 Traducir al inglés
-        </button>
-        <button type="button" id="btn-view-photo" class="btn btn-secondary">
-          🖼️ Ver foto original
-        </button>
-      </div>
-
-      <div id="audio-player-box" class="audio-box is-hidden">
-        <p id="audio-label" class="audio-label">Reproduciendo audio:</p>
-        <audio id="audio-player" controls preload="none"></audio>
-      </div>
-
-      <!-- Progreso -->
-      <div class="progress-card" aria-live="polite">
-        <div class="progress-text-row">
-          <span id="progress-label" class="progress-label">Progreso: 0 de 0 pasos hechos</span>
-          <span id="progress-saving" class="progress-saving"></span>
+        <!-- Banner amarillo de verificación si requiere_verificacion es true -->
+        <div id="verify-banner" class="verify-banner is-hidden" role="note">
+          <span class="verify-icon" aria-hidden="true">⚠️</span>
+          <p id="verify-text" class="verify-text">
+            Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️
+          </p>
         </div>
-        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
-          <div id="progress-bar-fill" class="progress-fill"></div>
-        </div>
-      </div>
 
-      <!-- Cambio de vista de pasos -->
-      <div class="steps-mode-bar" role="tablist" aria-label="Cómo ver los pasos">
-        <button type="button" id="tab-guided" class="tab-btn is-active" role="tab" aria-selected="true">
-          Paso por paso (grande)
-        </button>
-        <button type="button" id="tab-list" class="tab-btn" role="tab" aria-selected="false">
-          Lista completa
-        </button>
-      </div>
-
-      <!-- Modo guiado (1 paso a la vez) -->
-      <div id="guided-panel" class="step-card-guided">
-        <div class="step-card-header">
-          <span id="guided-step-num" class="step-num">Paso 1 de 1</span>
-          <span id="guided-step-status" class="step-status-pill">Pendiente</span>
-        </div>
-        <p id="guided-step-text" class="guided-step-text"></p>
-        <div class="guided-actions">
-          <button type="button" id="btn-toggle-done" class="btn btn-success btn-big">
-            ✓ Marcar como hecho
-          </button>
-          <button type="button" id="btn-audio-step" class="btn btn-secondary btn-big">
-            🔊 Escuchar este paso
+        <!-- Caso categoria == "otro" y pasos vacío -->
+        <div id="empty-doc-box" class="empty-doc-box is-hidden">
+          <button type="button" id="btn-retry-photo" class="btn btn-primary btn-block">
+            📷 <span id="retry-photo-label">Intentar con otra foto</span>
           </button>
         </div>
-        <div class="guided-nav">
-          <button type="button" id="btn-prev-step" class="btn btn-secondary">
-            ← Anterior
+
+        <!-- Acciones principales (Audio + Traducir) -->
+        <div id="result-actions" class="result-actions">
+          <button type="button" id="btn-listen" class="btn btn-primary btn-action">
+            <span id="listen-btn-label">🔊 Escuchar</span>
           </button>
-          <button type="button" id="btn-next-step" class="btn btn-primary">
-            Siguiente →
+          <button type="button" id="btn-translate" class="btn btn-secondary btn-action">
+            <span id="translate-btn-label">🌐 Traducir al inglés</span>
           </button>
         </div>
-      </div>
 
-      <!-- Modo lista completa -->
-      <ol id="list-panel" class="steps-list is-hidden"></ol>
-    </section>
-
-    <!-- VISTA 3: HISTORIAL -->
-    <section id="view-history" class="panel is-hidden" aria-labelledby="history-heading">
-      <div class="history-header">
-        <div>
-          <h2 id="history-heading" class="section-title">Mis documentos guardados</h2>
-          <p class="section-lead">Tu progreso se guarda en este dispositivo sin necesidad de contraseña.</p>
+        <div id="audio-wrap" class="audio-wrap is-hidden">
+          <p id="audio-status" class="audio-status"></p>
+          <audio id="audio-player" controls preload="none" aria-label="Reproductor de audio del documento"></audio>
         </div>
-        <button type="button" id="btn-refresh-history" class="btn btn-secondary">
-          Actualizar lista
-        </button>
-      </div>
 
-      <div id="history-loading" class="loading-box is-hidden" role="status">
-        <div class="spinner" aria-hidden="true"></div>
-        <p class="loading-title">Cargando tus documentos...</p>
-      </div>
+        <!-- Barra de progreso -->
+        <div id="progress-box" class="progress-box">
+          <div class="progress-head">
+            <span id="progress-text" class="progress-text">0 de 0 pasos</span>
+            <span id="progress-sync" class="progress-sync" aria-live="polite"></span>
+          </div>
+          <div
+            id="progress-track"
+            class="progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
 
-      <div id="history-empty" class="empty-box is-hidden">
-        <p>Todavía no has subido documentos en este navegador.</p>
-        <button type="button" id="btn-empty-upload" class="btn btn-primary">
-          Subir mi primer documento
-        </button>
-      </div>
+        <!-- Tarjetas de pasos -->
+        <ul id="steps-list" class="steps-list"></ul>
 
-      <ul id="history-list" class="history-list"></ul>
+        <!-- Recuadro destacado de aviso al final -->
+        <aside id="aviso-box" class="aviso-box" aria-label="Aviso importante">
+          <p id="aviso-heading" class="aviso-heading">Aviso importante</p>
+          <p id="aviso-text" class="aviso-text"></p>
+        </aside>
+      </article>
     </section>
   </main>
 
-  <!-- Modal para foto original -->
-  <div id="photo-modal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-backdrop" id="modal-backdrop"></div>
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="modal-title">Foto original del documento</h3>
-        <button type="button" id="btn-close-modal" class="btn btn-secondary">Cerrar</button>
+  <!-- Modal accesible para foto original -->
+  <div id="photo-modal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
+    <div id="modal-backdrop" class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="modal-heading" class="modal-heading">Foto original</h3>
+        <button type="button" id="btn-close-modal" class="btn btn-secondary">✕ <span id="close-modal-label">Cerrar</span></button>
       </div>
-      <img id="modal-img" src="" alt="Foto original del documento">
+      <img id="modal-image" src="" alt="Foto original del documento">
     </div>
   </div>
-
-  <footer class="site-footer">
-    <div class="container">
-      <p>
-        PasoClaro · Asistente accesible con IA en AWS (Bedrock Nova Lite, Polly, S3, DynamoDB, Lambda, API Gateway y Amplify).
-      </p>
-    </div>
-  </footer>
 
   <script src="app.js"></script>
 </body>

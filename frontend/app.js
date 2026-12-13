@@ -1,178 +1,289 @@
 (() => {
   "use strict";
 
-  const API_BASE_URL = "https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com";
-  const MAX_UPLOAD_BYTES = 950 * 1024; // ~1 MB target for compressed JPEG
+  const API_URL = "https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com";
   const STORAGE_SESSION = "pasoclaro_session_id";
-  const STORAGE_LAST_DOC = "pasoclaro_last_doc_id";
-  const STORAGE_LARGE_TEXT = "pasoclaro_large_text";
-  const STORAGE_HIGH_CONTRAST = "pasoclaro_high_contrast";
+  const STORAGE_LANG = "pasoclaro_idioma";
+  const MAX_IMAGE_DIM = 1600;
+  const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
-  const CATEGORY_LABELS = {
-    salud: "Salud",
-    tramite: "Trámite / Recibo",
-    formulario: "Formulario",
-    otro: "Documento",
+  const I18N = {
+    es: {
+      pageTitle: "PasoClaro",
+      skipLink: "Ir al contenido principal",
+      subtitle: "Sube una foto de tu receta, recibo, trámite o formulario y te lo explico paso a paso",
+      uploadBtn: "Tomar o subir foto",
+      myDocs: "Mis documentos",
+      refresh: "Actualizar",
+      loadingDocs: "Cargando tus documentos...",
+      noDocs: "Todavía no has subido documentos. Toca el botón de arriba para empezar.",
+      readingTitle: "Leyendo tu documento...",
+      readingSub: "Esto tarda entre 5 y 20 segundos. Espera un momento.",
+      newDoc: "Nuevo documento",
+      viewPhoto: "Ver foto",
+      verifyBanner: "Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️",
+      retryPhoto: "Intentar con otra foto",
+      listen: "🔊 Escuchar",
+      listenLoading: "Preparando audio...",
+      translateToEn: "🌐 Traducir al inglés",
+      translateToEs: "🌐 Ver en español",
+      translating: "Traduciendo...",
+      audioReady: "Audio listo:",
+      progressText: (done, total) => `${done} de ${total} pasos`,
+      saving: "Guardando...",
+      saved: "Guardado ✓",
+      stepLabel: (n) => `Paso ${n}`,
+      avisoTitle: "Aviso importante",
+      modalTitle: "Foto original",
+      close: "Cerrar",
+      categories: {
+        salud: "💊 Salud",
+        tramite: "📄 Trámite",
+        formulario: "📝 Formulario",
+        otro: "📄 Documento",
+      },
+      langName: { es: "Español", en: "English" },
+      errors: {
+        network: "No pudimos conectarnos con el servicio. Revisa tu conexión a internet e intenta de nuevo.",
+        throttle: "Hay demasiadas solicitudes en este momento. Espera unos segundos e intenta de nuevo.",
+        badImage: "No pudimos leer esa imagen. Prueba con una foto JPEG o PNG más clara.",
+        tooLarge: "La foto pesa más de 4 MB incluso después de reducirla. Prueba tomar otra más cerca.",
+        generic: "No pudimos completar esta acción. Intenta de nuevo en unos segundos.",
+      },
+    },
+    en: {
+      pageTitle: "PasoClaro",
+      skipLink: "Skip to main content",
+      subtitle: "Upload a photo of your prescription, bill, notice or form and I will explain it step by step",
+      uploadBtn: "Take or upload photo",
+      myDocs: "My documents",
+      refresh: "Refresh",
+      loadingDocs: "Loading your documents...",
+      noDocs: "You haven't uploaded any documents yet. Tap the button above to start.",
+      readingTitle: "Reading your document...",
+      readingSub: "This takes about 5 to 20 seconds. Please wait a moment.",
+      newDoc: "New document",
+      viewPhoto: "View photo",
+      verifyBanner: "Part of this document is hard to read. Check the steps marked with ⚠️",
+      retryPhoto: "Try another photo",
+      listen: "🔊 Listen",
+      listenLoading: "Preparing audio...",
+      translateToEn: "🌐 Translate to English",
+      translateToEs: "🌐 View in Spanish",
+      translating: "Translating...",
+      audioReady: "Audio ready:",
+      progressText: (done, total) => `${done} of ${total} steps`,
+      saving: "Saving...",
+      saved: "Saved ✓",
+      stepLabel: (n) => `Step ${n}`,
+      avisoTitle: "Important notice",
+      modalTitle: "Original photo",
+      close: "Close",
+      categories: {
+        salud: "💊 Health",
+        tramite: "📄 Procedure / Bill",
+        formulario: "📝 Form",
+        otro: "📄 Document",
+      },
+      langName: { es: "Spanish", en: "English" },
+      errors: {
+        network: "We couldn't reach the service. Check your internet connection and try again.",
+        throttle: "Too many requests right now. Please wait a few seconds and try again.",
+        badImage: "We couldn't read that image. Try a clearer JPEG or PNG photo.",
+        tooLarge: "The photo is over 4 MB even after resizing. Please try another photo.",
+        generic: "Something went wrong. Please try again in a few seconds.",
+      },
+    },
   };
 
   const state = {
-    sessionId: getOrCreateSessionId(),
-    selectedImageBase64: "",
-    selectedImageInfo: "",
+    sessionId: getSessionId(),
+    uiLang: getInitialLang(),
     currentDoc: null,
-    activeLang: "es",
-    translations: {}, // { es: {...}, en: {...} }
-    guidedIndex: 0,
-    viewMode: "guided", // "guided" | "list"
-    audioCache: {}, // key -> url
-    busy: false,
+    activeDocLang: "es",
+    translations: {},
+    audioCache: {},
   };
 
   const el = {
-    navUpload: document.getElementById("nav-upload"),
-    navHistory: document.getElementById("nav-history"),
-    btnTextSize: document.getElementById("btn-text-size"),
-    btnContrast: document.getElementById("btn-contrast"),
-    globalAlert: document.getElementById("global-alert"),
+    skipLink: document.getElementById("skip-link"),
+    errorBanner: document.getElementById("error-banner"),
+    errorText: document.getElementById("error-text"),
+    btnCloseError: document.getElementById("btn-close-error"),
 
-    viewUpload: document.getElementById("view-upload"),
+    viewHome: document.getElementById("view-home"),
+    viewLoading: document.getElementById("view-loading"),
     viewResult: document.getElementById("view-result"),
-    viewHistory: document.getElementById("view-history"),
 
-    dropZone: document.getElementById("drop-zone"),
+    langButtons: Array.from(document.querySelectorAll(".lang-btn")),
+    homeSubtitle: document.getElementById("home-subtitle"),
     fileInput: document.getElementById("file-input"),
-    previewBox: document.getElementById("preview-box"),
-    previewImg: document.getElementById("preview-img"),
-    previewInfo: document.getElementById("preview-info"),
-    btnClearFile: document.getElementById("btn-clear-file"),
-    btnAnalyze: document.getElementById("btn-analyze"),
-    uploadLoading: document.getElementById("upload-loading"),
+    btnUploadPhoto: document.getElementById("btn-upload-photo"),
+    uploadBtnLabel: document.getElementById("upload-btn-label"),
 
-    btnBackUpload: document.getElementById("btn-back-upload"),
-    btnOpenHistory: document.getElementById("btn-open-history"),
-    docCategory: document.getElementById("doc-category"),
-    docLangBadge: document.getElementById("doc-lang-badge"),
-    docUrgencyBadge: document.getElementById("doc-urgency-badge"),
-    docTitle: document.getElementById("doc-title"),
-    docSummary: document.getElementById("doc-summary"),
-    docDeadlineBox: document.getElementById("doc-deadline-box"),
-    docVerifyBox: document.getElementById("doc-verify-box"),
-    docAvisoBox: document.getElementById("doc-aviso-box"),
+    historyHeading: document.getElementById("history-heading"),
+    btnRefreshDocs: document.getElementById("btn-refresh-docs"),
+    refreshLabel: document.getElementById("refresh-label"),
+    historyStatus: document.getElementById("history-status"),
+    historyList: document.getElementById("history-list"),
 
-    btnAudioDoc: document.getElementById("btn-audio-doc"),
-    btnTranslate: document.getElementById("btn-translate"),
+    loadingTitle: document.getElementById("loading-title"),
+    loadingSubtitle: document.getElementById("loading-subtitle"),
+
+    btnNewDoc: document.getElementById("btn-new-doc"),
+    newDocLabel: document.getElementById("new-doc-label"),
     btnViewPhoto: document.getElementById("btn-view-photo"),
-    audioPlayerBox: document.getElementById("audio-player-box"),
-    audioLabel: document.getElementById("audio-label"),
+    viewPhotoLabel: document.getElementById("view-photo-label"),
+
+    resultCategory: document.getElementById("result-category"),
+    resultLangPill: document.getElementById("result-lang-pill"),
+    resultTitle: document.getElementById("result-title"),
+    resultSummary: document.getElementById("result-summary"),
+    verifyBanner: document.getElementById("verify-banner"),
+    verifyText: document.getElementById("verify-text"),
+    emptyDocBox: document.getElementById("empty-doc-box"),
+    btnRetryPhoto: document.getElementById("btn-retry-photo"),
+    retryPhotoLabel: document.getElementById("retry-photo-label"),
+
+    resultActions: document.getElementById("result-actions"),
+    btnListen: document.getElementById("btn-listen"),
+    listenBtnLabel: document.getElementById("listen-btn-label"),
+    btnTranslate: document.getElementById("btn-translate"),
+    translateBtnLabel: document.getElementById("translate-btn-label"),
+
+    audioWrap: document.getElementById("audio-wrap"),
+    audioStatus: document.getElementById("audio-status"),
     audioPlayer: document.getElementById("audio-player"),
 
-    progressLabel: document.getElementById("progress-label"),
-    progressSaving: document.getElementById("progress-saving"),
-    progressBarWrap: document.getElementById("progress-bar-wrap"),
-    progressBarFill: document.getElementById("progress-bar-fill"),
+    progressBox: document.getElementById("progress-box"),
+    progressText: document.getElementById("progress-text"),
+    progressSync: document.getElementById("progress-sync"),
+    progressTrack: document.getElementById("progress-track"),
+    progressFill: document.getElementById("progress-fill"),
 
-    tabGuided: document.getElementById("tab-guided"),
-    tabList: document.getElementById("tab-list"),
-    guidedPanel: document.getElementById("guided-panel"),
-    guidedStepNum: document.getElementById("guided-step-num"),
-    guidedStepStatus: document.getElementById("guided-step-status"),
-    guidedStepText: document.getElementById("guided-step-text"),
-    btnToggleDone: document.getElementById("btn-toggle-done"),
-    btnAudioStep: document.getElementById("btn-audio-step"),
-    btnPrevStep: document.getElementById("btn-prev-step"),
-    btnNextStep: document.getElementById("btn-next-step"),
-    listPanel: document.getElementById("list-panel"),
-
-    btnRefreshHistory: document.getElementById("btn-refresh-history"),
-    historyLoading: document.getElementById("history-loading"),
-    historyEmpty: document.getElementById("history-empty"),
-    btnEmptyUpload: document.getElementById("btn-empty-upload"),
-    historyList: document.getElementById("history-list"),
+    stepsList: document.getElementById("steps-list"),
+    avisoBox: document.getElementById("aviso-box"),
+    avisoHeading: document.getElementById("aviso-heading"),
+    avisoText: document.getElementById("aviso-text"),
 
     photoModal: document.getElementById("photo-modal"),
     modalBackdrop: document.getElementById("modal-backdrop"),
+    modalHeading: document.getElementById("modal-heading"),
     btnCloseModal: document.getElementById("btn-close-modal"),
-    modalImg: document.getElementById("modal-img"),
+    closeModalLabel: document.getElementById("close-modal-label"),
+    modalImage: document.getElementById("modal-image"),
   };
 
-  function getOrCreateSessionId() {
+  function getSessionId() {
     let id = localStorage.getItem(STORAGE_SESSION);
     if (!id) {
-      id =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : `pc-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+      id = crypto.randomUUID();
       localStorage.setItem(STORAGE_SESSION, id);
     }
     return id;
   }
 
-  function showAlert(msg) {
-    el.globalAlert.textContent = msg;
-    el.globalAlert.classList.remove("is-hidden");
-    el.globalAlert.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  function getInitialLang() {
+    const saved = localStorage.getItem(STORAGE_LANG);
+    return saved === "en" ? "en" : "es";
   }
 
-  function clearAlert() {
-    el.globalAlert.textContent = "";
-    el.globalAlert.classList.add("is-hidden");
+  function t() {
+    return I18N[state.uiLang];
   }
 
-  function switchView(name) {
-    clearAlert();
-    el.viewUpload.classList.toggle("is-hidden", name !== "upload");
-    el.viewResult.classList.toggle("is-hidden", name !== "result");
-    el.viewHistory.classList.toggle("is-hidden", name !== "history");
-
-    el.navUpload.classList.toggle("is-active", name === "upload");
-    el.navHistory.classList.toggle("is-active", name === "history");
-    el.navUpload.setAttribute("aria-current", name === "upload" ? "page" : "false");
-    el.navHistory.setAttribute("aria-current", name === "history" ? "page" : "false");
+  function showError(message) {
+    el.errorText.textContent = message;
+    el.errorBanner.classList.remove("is-hidden");
+    el.errorBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  async function apiRequest(method, path, body = null) {
-    const options = {
+  function hideError() {
+    el.errorText.textContent = "";
+    el.errorBanner.classList.add("is-hidden");
+  }
+
+  function showView(viewName) {
+    el.viewHome.classList.toggle("is-hidden", viewName !== "home");
+    el.viewLoading.classList.toggle("is-hidden", viewName !== "loading");
+    el.viewResult.classList.toggle("is-hidden", viewName !== "result");
+  }
+
+  function applyUiLanguage() {
+    const strings = t();
+    document.documentElement.lang = state.uiLang;
+    document.title = strings.pageTitle;
+
+    el.skipLink.textContent = strings.skipLink;
+    el.homeSubtitle.textContent = strings.subtitle;
+    el.uploadBtnLabel.textContent = strings.uploadBtn;
+    el.historyHeading.textContent = strings.myDocs;
+    el.refreshLabel.textContent = strings.refresh;
+    el.loadingTitle.textContent = strings.readingTitle;
+    el.loadingSubtitle.textContent = strings.readingSub;
+    el.newDocLabel.textContent = strings.newDoc;
+    el.viewPhotoLabel.textContent = strings.viewPhoto;
+    el.retryPhotoLabel.textContent = strings.retryPhoto;
+    el.modalHeading.textContent = strings.modalTitle;
+    el.closeModalLabel.textContent = strings.close;
+
+    el.langButtons.forEach((btn) => {
+      const active = btn.dataset.lang === state.uiLang;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+
+    if (state.currentDoc && !el.viewResult.classList.contains("is-hidden")) {
+      renderResult();
+    }
+  }
+
+  async function requestApi(method, path, body = null) {
+    const strings = t();
+    const opts = {
       method,
       headers: { "Content-Type": "application/json" },
     };
     if (body !== null) {
-      options.body = JSON.stringify(body);
-    }
-    let resp;
-    try {
-      resp = await fetch(`${API_BASE_URL}${path}`, options);
-    } catch {
-      throw new Error("No pudimos conectarnos con el servicio. Revisa tu conexión a internet e intenta de nuevo.");
+      opts.body = JSON.stringify(body);
     }
 
-    let data = {};
+    let response;
     try {
-      data = await resp.json();
+      response = await fetch(`${API_URL}${path}`, opts);
     } catch {
-      data = {};
+      throw new Error(strings.errors.network);
     }
 
-    if (!resp.ok) {
-      if (resp.status === 429) {
-        throw new Error("Hay muchas solicitudes en este momento. Espera unos segundos e intenta de nuevo.");
+    let payload = {};
+    try {
+      payload = await response.json();
+    } catch {
+      payload = {};
+    }
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        throw new Error(strings.errors.throttle);
       }
-      throw new Error(data.error || `Ocurrió un error al procesar la solicitud (código ${resp.status}).`);
+      throw new Error(payload.error || strings.errors.generic);
     }
-    return data;
+
+    return payload;
   }
 
-  function compressImageToJpeg(file) {
+  function resizeAndEncodeJpeg(file) {
+    const strings = t();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error("No pudimos leer la imagen seleccionada."));
+      reader.onerror = () => reject(new Error(strings.errors.badImage));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error("El archivo seleccionado no es una imagen válida."));
+        img.onerror = () => reject(new Error(strings.errors.badImage));
         img.onload = () => {
-          const maxSide = 1600;
           let { width, height } = img;
-          if (width > maxSide || height > maxSide) {
-            const scale = Math.min(maxSide / width, maxSide / height);
+          if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM) {
+            const scale = Math.min(MAX_IMAGE_DIM / width, MAX_IMAGE_DIM / height);
             width = Math.round(width * scale);
             height = Math.round(height * scale);
           }
@@ -185,27 +296,24 @@
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
 
-          let quality = 0.86;
+          let quality = 0.8;
           let dataUrl = canvas.toDataURL("image/jpeg", quality);
-          let approxBytes = Math.floor((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
+          let base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
+          let approxBytes = Math.floor((base64.length * 3) / 4);
 
-          while (approxBytes > MAX_UPLOAD_BYTES && quality > 0.45) {
-            quality -= 0.12;
+          while (approxBytes >= MAX_IMAGE_BYTES && quality > 0.4) {
+            quality = Number((quality - 0.1).toFixed(2));
             dataUrl = canvas.toDataURL("image/jpeg", quality);
-            approxBytes = Math.floor((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
+            base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
+            approxBytes = Math.floor((base64.length * 3) / 4);
           }
 
-          if (approxBytes > 3.5 * 1024 * 1024) {
-            reject(new Error("La foto sigue siendo muy pesada. Prueba acercarte más o usar otra foto."));
+          if (approxBytes >= MAX_IMAGE_BYTES) {
+            reject(new Error(strings.errors.tooLarge));
             return;
           }
 
-          resolve({
-            dataUrl,
-            bytes: approxBytes,
-            width,
-            height,
-          });
+          resolve(base64);
         };
         img.src = reader.result;
       };
@@ -213,594 +321,423 @@
     });
   }
 
-  async function handleFileSelection(file) {
+  async function handlePhotoSelected(file) {
     if (!file) return;
-    clearAlert();
+    hideError();
+    showView("loading");
+
     try {
-      const compressed = await compressImageToJpeg(file);
-      state.selectedImageBase64 = compressed.dataUrl;
-      const kb = Math.max(1, Math.round(compressed.bytes / 1024));
-      state.selectedImageInfo = `Foto lista (${compressed.width}x${compressed.height} px, ~${kb} KB)`;
-      el.previewImg.src = compressed.dataUrl;
-      el.previewInfo.textContent = state.selectedImageInfo;
-      el.previewBox.classList.remove("is-hidden");
-      el.btnAnalyze.disabled = false;
-    } catch (err) {
-      showAlert(err.message);
-      clearSelectedFile();
-    }
-  }
-
-  function clearSelectedFile() {
-    state.selectedImageBase64 = "";
-    state.selectedImageInfo = "";
-    el.fileInput.value = "";
-    el.previewImg.src = "";
-    el.previewInfo.textContent = "";
-    el.previewBox.classList.add("is-hidden");
-    el.btnAnalyze.disabled = true;
-  }
-
-  async function analyzeDocument() {
-    if (!state.selectedImageBase64 || state.busy) return;
-    clearAlert();
-    state.busy = true;
-    el.btnAnalyze.disabled = true;
-    el.uploadLoading.classList.remove("is-hidden");
-
-    const idioma = document.querySelector('input[name="idioma"]:checked')?.value || "es";
-    try {
-      const doc = await apiRequest("POST", "/documentos", {
+      const imagenBase64 = await resizeAndEncodeJpeg(file);
+      const doc = await requestApi("POST", "/documentos", {
         session_id: state.sessionId,
-        imagen_base64: state.selectedImageBase64,
-        idioma,
+        imagen_base64: imagenBase64,
+        idioma: state.uiLang,
       });
-      loadDocumentIntoView(doc);
-      clearSelectedFile();
+      openDocumentResult(doc);
+      loadDocumentsHistory();
     } catch (err) {
-      showAlert(err.message);
-      el.btnAnalyze.disabled = false;
+      showView("home");
+      showError(err.message);
     } finally {
-      state.busy = false;
-      el.uploadLoading.classList.add("is-hidden");
+      el.fileInput.value = "";
     }
   }
 
-  function getActiveViewContent() {
-    const doc = state.currentDoc;
-    if (!doc) return null;
-    return state.translations[state.activeLang] || {
-      tipo_documento: doc.tipo_documento || "Documento",
-      resumen: doc.resumen || "",
-      pasos: Array.isArray(doc.pasos) ? doc.pasos : [],
-      aviso: doc.aviso || "",
-    };
-  }
-
-  function extractHighlights(doc, view) {
-    const aviso = view.aviso || "";
-    const pasos = view.pasos || [];
-    const hasAlarm =
-      aviso.includes("Señales de alarma") || aviso.includes("Warning signs");
-    const dateMatch = pasos.join(" ").match(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/);
-
-    let urgencyText = "";
-    if (hasAlarm) {
-      urgencyText = state.activeLang === "en" ? "Urgent warning signs" : "Revisar señales de alarma";
-    } else if (doc.requiere_verificacion) {
-      urgencyText = state.activeLang === "en" ? "Check marked data" : "Confirmar datos dudosos";
-    } else if (doc.categoria === "tramite" && dateMatch) {
-      urgencyText = state.activeLang === "en" ? "Payment / deadline" : "Revisar fecha límite";
-    }
-
-    let deadlineText = "";
-    if (doc.categoria === "tramite" && pasos.length > 0 && dateMatch) {
-      deadlineText =
-        state.activeLang === "en"
-          ? `Important date detected: ${dateMatch[0]}`
-          : `Fecha importante detectada en el documento: ${dateMatch[0]}`;
-    }
-
-    return { hasAlarm, urgencyText, deadlineText };
-  }
-
-  function loadDocumentIntoView(doc) {
+  function openDocumentResult(doc) {
     state.currentDoc = doc;
-    state.activeLang = doc.idioma || "es";
+    state.activeDocLang = doc.idioma === "en" ? "en" : "es";
     state.translations = {
-      [state.activeLang]: {
-        tipo_documento: doc.tipo_documento || "Documento",
+      [state.activeDocLang]: {
+        tipo_documento: doc.tipo_documento || "",
         resumen: doc.resumen || "",
         pasos: Array.isArray(doc.pasos) ? doc.pasos : [],
         aviso: doc.aviso || "",
       },
     };
     if (doc.traducciones && typeof doc.traducciones === "object") {
-      for (const [lang, t] of Object.entries(doc.traducciones)) {
-        if (t && typeof t === "object") {
-          state.translations[lang] = t;
+      for (const [lang, tr] of Object.entries(doc.traducciones)) {
+        if (tr && typeof tr === "object") {
+          state.translations[lang] = tr;
         }
       }
     }
 
-    const pasos = state.translations[state.activeLang].pasos;
-    const doneSet = new Set(doc.pasos_completados || []);
-    const firstPending = pasos.findIndex((_, idx) => !doneSet.has(idx));
-    state.guidedIndex = firstPending >= 0 ? firstPending : 0;
-
-    localStorage.setItem(STORAGE_LAST_DOC, doc.doc_id);
-    el.audioPlayerBox.classList.add("is-hidden");
+    el.audioWrap.classList.add("is-hidden");
     el.audioPlayer.removeAttribute("src");
-    renderResultView();
-    switchView("result");
+    el.progressSync.textContent = "";
+    renderResult();
+    showView("result");
   }
 
-  function renderResultView() {
+  function getActiveDocView() {
+    if (!state.currentDoc) return null;
+    return state.translations[state.activeDocLang] || {
+      tipo_documento: state.currentDoc.tipo_documento || "",
+      resumen: state.currentDoc.resumen || "",
+      pasos: Array.isArray(state.currentDoc.pasos) ? state.currentDoc.pasos : [],
+      aviso: state.currentDoc.aviso || "",
+    };
+  }
+
+  function renderResult() {
     const doc = state.currentDoc;
-    const view = getActiveViewContent();
+    const view = getActiveDocView();
     if (!doc || !view) return;
 
-    const pasos = view.pasos || [];
+    const strings = t();
+    const docStrings = I18N[state.activeDocLang];
+    const pasos = Array.isArray(view.pasos) ? view.pasos : [];
     const doneSet = new Set(doc.pasos_completados || []);
-    if (state.guidedIndex >= pasos.length) {
-      state.guidedIndex = Math.max(0, pasos.length - 1);
-    }
+    const isUnreadableOtro = doc.categoria === "otro" && pasos.length === 0;
 
-    el.docCategory.textContent = CATEGORY_LABELS[doc.categoria] || "Documento";
-    el.docLangBadge.textContent = state.activeLang === "en" ? "English" : "Español";
-    el.docTitle.textContent = view.tipo_documento || "Documento";
-    el.docSummary.textContent = view.resumen || "";
+    el.resultCategory.textContent = strings.categories[doc.categoria] || strings.categories.otro;
+    el.resultLangPill.textContent = strings.langName[state.activeDocLang] || state.activeDocLang;
+    el.resultTitle.textContent = view.tipo_documento || strings.categories.otro;
+    el.resultSummary.textContent = view.resumen || "";
 
-    const { hasAlarm, urgencyText, deadlineText } = extractHighlights(doc, view);
-    if (urgencyText) {
-      el.docUrgencyBadge.textContent = urgencyText;
-      el.docUrgencyBadge.classList.remove("is-hidden");
-    } else {
-      el.docUrgencyBadge.classList.add("is-hidden");
-    }
+    el.verifyText.textContent = strings.verifyBanner;
+    el.verifyBanner.classList.toggle("is-hidden", !doc.requiere_verificacion);
 
-    if (deadlineText) {
-      el.docDeadlineBox.textContent = deadlineText;
-      el.docDeadlineBox.classList.remove("is-hidden");
-    } else {
-      el.docDeadlineBox.classList.add("is-hidden");
-    }
+    el.emptyDocBox.classList.toggle("is-hidden", !isUnreadableOtro);
+    el.resultActions.classList.toggle("is-hidden", isUnreadableOtro);
+    el.progressBox.classList.toggle("is-hidden", isUnreadableOtro);
+    el.stepsList.classList.toggle("is-hidden", isUnreadableOtro);
 
-    el.docVerifyBox.classList.toggle("is-hidden", !doc.requiere_verificacion);
-    el.docAvisoBox.textContent = view.aviso || "";
-    el.docAvisoBox.classList.toggle("has-alarm", hasAlarm);
+    el.listenBtnLabel.textContent = strings.listen;
+    el.translateBtnLabel.textContent =
+      state.activeDocLang === "es" ? strings.translateToEn : strings.translateToEs;
 
-    el.btnTranslate.textContent =
-      state.activeLang === "es" ? "🌐 Traducir al inglés" : "🌐 Ver en español";
-
-    // Progress
     const total = pasos.length;
-    const doneCount = [...doneSet].filter((i) => i >= 0 && i < total).length;
+    const doneCount = [...doneSet].filter((idx) => idx >= 0 && idx < total).length;
     const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-    el.progressLabel.textContent =
-      total > 0
-        ? `Progreso: ${doneCount} de ${total} pasos hechos (${pct}%)`
-        : "Este documento no tiene pasos por marcar.";
-    el.progressBarFill.style.width = `${pct}%`;
-    el.progressBarWrap.setAttribute("aria-valuenow", String(pct));
+    el.progressText.textContent = strings.progressText(doneCount, total);
+    el.progressFill.style.width = `${pct}%`;
+    el.progressTrack.setAttribute("aria-valuenow", String(pct));
 
-    const hasSteps = total > 0;
-    el.guidedPanel.classList.toggle("is-hidden", !hasSteps || state.viewMode !== "guided");
-    el.listPanel.classList.toggle("is-hidden", !hasSteps || state.viewMode !== "list");
-
-    if (hasSteps) {
-      renderGuidedStep(pasos, doneSet);
-      renderListSteps(pasos, doneSet);
-    }
-  }
-
-  function renderGuidedStep(pasos, doneSet) {
-    const idx = state.guidedIndex;
-    const isDone = doneSet.has(idx);
-    el.guidedStepNum.textContent = `Paso ${idx + 1} de ${pasos.length}`;
-    el.guidedStepText.textContent = pasos[idx];
-
-    el.guidedStepStatus.textContent = isDone ? "Hecho" : "Pendiente";
-    el.guidedStepStatus.classList.toggle("is-done", isDone);
-    el.btnToggleDone.textContent = isDone ? "↺ Desmarcar paso" : "✓ Marcar como hecho";
-    el.btnToggleDone.classList.toggle("btn-success", !isDone);
-    el.btnToggleDone.classList.toggle("btn-secondary", isDone);
-
-    el.btnPrevStep.disabled = idx === 0;
-    el.btnNextStep.disabled = idx >= pasos.length - 1;
-  }
-
-  function renderListSteps(pasos, doneSet) {
-    el.listPanel.innerHTML = "";
+    el.stepsList.innerHTML = "";
     pasos.forEach((stepText, idx) => {
       const isDone = doneSet.has(idx);
-      const li = document.createElement("li");
-      li.className = `step-item${isDone ? " is-done" : ""}`;
+      const isWarning = String(stepText).trim().startsWith("⚠️");
 
-      const top = document.createElement("div");
-      top.className = "step-item-top";
+      const li = document.createElement("li");
+      li.className = "step-card";
+      if (isWarning) li.classList.add("step-card--warning");
+      if (isDone) li.classList.add("is-done");
+
+      const label = document.createElement("label");
+      label.className = "step-label";
+      label.setAttribute("for", `step-checkbox-${idx}`);
 
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
+      checkbox.id = `step-checkbox-${idx}`;
       checkbox.className = "step-checkbox";
-      checkbox.id = `step-chk-${idx}`;
       checkbox.checked = isDone;
-      checkbox.addEventListener("change", () => toggleStepDone(idx));
+      checkbox.addEventListener("change", () => toggleStep(idx));
 
-      const label = document.createElement("label");
-      label.className = "step-item-label";
-      label.setAttribute("for", checkbox.id);
+      const body = document.createElement("div");
+      body.className = "step-body";
 
-      const numStrong = document.createElement("strong");
-      numStrong.textContent = `Paso ${idx + 1}: `;
-      const span = document.createElement("span");
-      span.className = "step-item-text";
-      span.textContent = stepText;
+      const num = document.createElement("span");
+      num.className = "step-number";
+      num.textContent = docStrings.stepLabel(idx + 1);
 
-      label.appendChild(numStrong);
-      label.appendChild(span);
-      top.appendChild(checkbox);
-      top.appendChild(label);
+      const text = document.createElement("span");
+      text.className = "step-text";
+      text.textContent = stepText;
 
-      const audioBtn = document.createElement("button");
-      audioBtn.type = "button";
-      audioBtn.className = "btn btn-secondary";
-      audioBtn.textContent = "🔊 Escuchar este paso";
-      audioBtn.addEventListener("click", () => playStepAudio(idx, stepText));
-
-      li.appendChild(top);
-      li.appendChild(audioBtn);
-      el.listPanel.appendChild(li);
+      body.appendChild(num);
+      body.appendChild(text);
+      label.appendChild(checkbox);
+      label.appendChild(body);
+      li.appendChild(label);
+      el.stepsList.appendChild(li);
     });
+
+    const aviso = view.aviso || "";
+    const hasAlarm = aviso.includes("Señales de alarma") || aviso.includes("Warning signs");
+    el.avisoHeading.textContent = strings.avisoTitle;
+    el.avisoText.textContent = aviso;
+    el.avisoBox.classList.toggle("is-hidden", !aviso);
+    el.avisoBox.classList.toggle("aviso-box--alarm", hasAlarm);
   }
 
-  async function toggleStepDone(idx) {
+  async function toggleStep(stepIndex) {
     const doc = state.currentDoc;
     if (!doc) return;
-    clearAlert();
+    hideError();
 
+    const strings = t();
     const prev = [...(doc.pasos_completados || [])];
     const nextSet = new Set(prev);
-    if (nextSet.has(idx)) {
-      nextSet.delete(idx);
+    if (nextSet.has(stepIndex)) {
+      nextSet.delete(stepIndex);
     } else {
-      nextSet.add(idx);
+      nextSet.add(stepIndex);
     }
-    const nextArr = [...nextSet].sort((a, b) => a - b);
-    doc.pasos_completados = nextArr;
-    renderResultView();
-    el.progressSaving.textContent = "Guardando progreso...";
+    const next = [...nextSet].sort((a, b) => a - b);
+
+    doc.pasos_completados = next;
+    renderResult();
+    el.progressSync.textContent = strings.saving;
 
     try {
-      const updated = await apiRequest(
+      const updated = await requestApi(
         "PUT",
         `/documentos/${encodeURIComponent(doc.doc_id)}/progreso?session_id=${encodeURIComponent(state.sessionId)}`,
-        { pasos_completados: nextArr }
+        { pasos_completados: next }
       );
-      doc.pasos_completados = updated.pasos_completados || nextArr;
-      el.progressSaving.textContent = "Progreso guardado ✓";
-      setTimeout(() => {
-        if (el.progressSaving.textContent === "Progreso guardado ✓") {
-          el.progressSaving.textContent = "";
-        }
-      }, 2200);
+      doc.pasos_completados = updated.pasos_completados || next;
+      el.progressSync.textContent = updated.progreso
+        ? `${strings.saved} (${updated.progreso})`
+        : strings.saved;
+      renderResult();
+      loadDocumentsHistory();
     } catch (err) {
       doc.pasos_completados = prev;
-      el.progressSaving.textContent = "";
-      renderResultView();
-      showAlert(err.message);
+      el.progressSync.textContent = "";
+      renderResult();
+      showError(err.message);
     }
   }
 
-  function showAudio(url, labelText) {
-    el.audioLabel.textContent = labelText;
-    el.audioPlayerBox.classList.remove("is-hidden");
+  function playAudioUrl(url) {
+    el.audioStatus.textContent = t().audioReady;
+    el.audioWrap.classList.remove("is-hidden");
     el.audioPlayer.src = url;
     el.audioPlayer.play().catch(() => {
-      // Browser autoplay may require user to press play directly on controls
+      // Browser may block autoplay; native controls stay visible.
     });
   }
 
-  async function playDocumentAudio() {
+  async function handleListen() {
     const doc = state.currentDoc;
     if (!doc) return;
-    clearAlert();
+    hideError();
 
-    const cacheKey = `doc:${doc.doc_id}:${state.activeLang}`;
+    const strings = t();
+    const cacheKey = `${doc.doc_id}:${state.activeDocLang}`;
     if (state.audioCache[cacheKey]) {
-      showAudio(
-        state.audioCache[cacheKey],
-        `Audio de la guía completa (${state.activeLang === "en" ? "English" : "Español"}):`
-      );
+      playAudioUrl(state.audioCache[cacheKey]);
       return;
     }
 
-    el.btnAudioDoc.disabled = true;
-    const origLabel = el.btnAudioDoc.textContent;
-    el.btnAudioDoc.textContent = "Preparando audio...";
+    el.btnListen.disabled = true;
+    el.listenBtnLabel.textContent = strings.listenLoading;
+
     try {
-      const res = await apiRequest("POST", "/audio", {
-        session_id: state.sessionId,
-        doc_id: doc.doc_id,
-        idioma: state.activeLang,
-      });
+      const body = { session_id: state.sessionId, doc_id: doc.doc_id };
+      if (state.activeDocLang !== (doc.idioma || "es")) {
+        body.idioma = state.activeDocLang;
+      }
+      const res = await requestApi("POST", "/audio", body);
       state.audioCache[cacheKey] = res.audio_url;
-      showAudio(
-        res.audio_url,
-        `Audio de la guía completa (${state.activeLang === "en" ? "English" : "Español"}):`
-      );
+      playAudioUrl(res.audio_url);
     } catch (err) {
-      showAlert(err.message);
+      showError(err.message);
     } finally {
-      el.btnAudioDoc.disabled = false;
-      el.btnAudioDoc.textContent = origLabel;
+      el.btnListen.disabled = false;
+      el.listenBtnLabel.textContent = t().listen;
     }
   }
 
-  async function playStepAudio(idx, stepText) {
-    clearAlert();
-    const cacheKey = `step:${state.currentDoc?.doc_id}:${state.activeLang}:${idx}`;
-    if (state.audioCache[cacheKey]) {
-      showAudio(state.audioCache[cacheKey], `Audio del paso ${idx + 1}:`);
-      return;
-    }
-
-    el.btnAudioStep.disabled = true;
-    try {
-      const prefix = state.activeLang === "en" ? `Step ${idx + 1}: ` : `Paso ${idx + 1}: `;
-      const res = await apiRequest("POST", "/audio", {
-        texto: `${prefix}${stepText}`,
-        idioma: state.activeLang,
-      });
-      state.audioCache[cacheKey] = res.audio_url;
-      showAudio(res.audio_url, `Audio del paso ${idx + 1}:`);
-    } catch (err) {
-      showAlert(err.message);
-    } finally {
-      el.btnAudioStep.disabled = false;
-    }
-  }
-
-  async function toggleTranslate() {
+  async function handleTranslate() {
     const doc = state.currentDoc;
     if (!doc) return;
-    clearAlert();
+    hideError();
 
-    const targetLang = state.activeLang === "es" ? "en" : "es";
+    const targetLang = state.activeDocLang === "es" ? "en" : "es";
     if (state.translations[targetLang]) {
-      state.activeLang = targetLang;
-      renderResultView();
+      state.activeDocLang = targetLang;
+      el.audioWrap.classList.add("is-hidden");
+      renderResult();
       return;
     }
 
     el.btnTranslate.disabled = true;
-    el.btnTranslate.textContent = "Traduciendo...";
+    el.translateBtnLabel.textContent = t().translating;
+
     try {
-      const res = await apiRequest("POST", "/traducir", {
+      const res = await requestApi("POST", "/traducir", {
         session_id: state.sessionId,
         doc_id: doc.doc_id,
         idioma_destino: targetLang,
       });
       state.translations[targetLang] = {
-        tipo_documento: res.tipo_documento,
-        resumen: res.resumen,
-        pasos: res.pasos || [],
+        tipo_documento: res.tipo_documento || "",
+        resumen: res.resumen || "",
+        pasos: Array.isArray(res.pasos) ? res.pasos : [],
         aviso: res.aviso || "",
       };
-      state.activeLang = targetLang;
-      renderResultView();
+      state.activeDocLang = targetLang;
+      el.audioWrap.classList.add("is-hidden");
+      renderResult();
     } catch (err) {
-      showAlert(err.message);
-      renderResultView();
+      showError(err.message);
+      renderResult();
     } finally {
       el.btnTranslate.disabled = false;
     }
   }
 
-  async function openOriginalPhoto() {
+  async function handleViewPhoto() {
     const doc = state.currentDoc;
     if (!doc) return;
-    clearAlert();
+    hideError();
     el.btnViewPhoto.disabled = true;
+
     try {
-      const fresh = await apiRequest(
+      const fullDoc = await requestApi(
         "GET",
         `/documentos/${encodeURIComponent(doc.doc_id)}?session_id=${encodeURIComponent(state.sessionId)}`
       );
-      if (!fresh.imagen_url) {
-        throw new Error("No pudimos obtener la imagen original.");
+      if (!fullDoc.imagen_url) {
+        throw new Error(t().errors.generic);
       }
-      el.modalImg.src = fresh.imagen_url;
+      el.modalImage.src = fullDoc.imagen_url;
       el.photoModal.classList.remove("is-hidden");
       el.btnCloseModal.focus();
     } catch (err) {
-      showAlert(err.message);
+      showError(err.message);
     } finally {
       el.btnViewPhoto.disabled = false;
     }
   }
 
-  function closeModal() {
+  function closePhotoModal() {
     el.photoModal.classList.add("is-hidden");
-    el.modalImg.removeAttribute("src");
+    el.modalImage.removeAttribute("src");
   }
 
-  async function loadHistory() {
-    switchView("history");
-    el.historyList.innerHTML = "";
-    el.historyEmpty.classList.add("is-hidden");
-    el.historyLoading.classList.remove("is-hidden");
+  function formatDate(isoString) {
+    if (!isoString) return "";
+    const date = new Date(isoString);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString(state.uiLang === "en" ? "en-US" : "es-419", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }
+
+  async function loadDocumentsHistory() {
+    const strings = t();
+    el.historyStatus.textContent = strings.loadingDocs;
+    el.historyStatus.classList.remove("is-hidden");
 
     try {
-      const res = await apiRequest(
+      const res = await requestApi(
         "GET",
         `/documentos?session_id=${encodeURIComponent(state.sessionId)}`
       );
-      const docs = res.documentos || [];
+      const docs = Array.isArray(res.documentos) ? res.documentos : [];
+      el.historyList.innerHTML = "";
+
       if (docs.length === 0) {
-        el.historyEmpty.classList.remove("is-hidden");
+        el.historyStatus.textContent = strings.noDocs;
+        el.historyStatus.classList.remove("is-hidden");
         return;
       }
 
+      el.historyStatus.classList.add("is-hidden");
       docs.forEach((doc) => {
         const li = document.createElement("li");
-        li.className = "history-card";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "history-item-btn";
 
-        const info = document.createElement("div");
-        const badge = document.createElement("span");
-        badge.className = "badge badge-category";
-        badge.textContent = CATEGORY_LABELS[doc.categoria] || "Documento";
+        const left = document.createElement("span");
+        const title = document.createElement("span");
+        title.className = "history-item-title";
+        const catIcon = (strings.categories[doc.categoria] || strings.categories.otro).split(" ")[0];
+        title.textContent = `${catIcon} ${doc.tipo_documento || strings.categories.otro}`;
 
-        const title = document.createElement("h3");
-        title.textContent = doc.tipo_documento || "Documento";
+        const meta = document.createElement("span");
+        meta.className = "history-item-meta";
+        const total = Array.isArray(doc.pasos) ? doc.pasos.length : 0;
+        const done = Array.isArray(doc.pasos_completados) ? doc.pasos_completados.length : 0;
+        const dateText = formatDate(doc.creado_en);
+        meta.textContent = [dateText, total > 0 ? strings.progressText(done, total) : ""]
+          .filter(Boolean)
+          .join(" · ");
 
-        const totalPasos = Array.isArray(doc.pasos) ? doc.pasos.length : 0;
-        const donePasos = Array.isArray(doc.pasos_completados) ? doc.pasos_completados.length : 0;
-        const fecha = doc.creado_en
-          ? new Date(doc.creado_en).toLocaleDateString("es-NI", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            })
-          : "";
+        const arrow = document.createElement("span");
+        arrow.className = "history-arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.textContent = "→";
 
-        const meta = document.createElement("p");
-        meta.className = "history-meta";
-        meta.textContent = `${fecha ? fecha + " · " : ""}Progreso: ${donePasos}/${totalPasos} pasos`;
+        left.appendChild(title);
+        left.appendChild(meta);
+        btn.appendChild(left);
+        btn.appendChild(arrow);
+        btn.addEventListener("click", () => {
+          hideError();
+          openDocumentResult(doc);
+        });
 
-        info.appendChild(badge);
-        info.appendChild(title);
-        info.appendChild(meta);
-
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "btn btn-primary";
-        openBtn.textContent = "Continuar guía";
-        openBtn.addEventListener("click", () => loadDocumentIntoView(doc));
-
-        li.appendChild(info);
-        li.appendChild(openBtn);
+        li.appendChild(btn);
         el.historyList.appendChild(li);
       });
     } catch (err) {
-      showAlert(err.message);
-    } finally {
-      el.historyLoading.classList.add("is-hidden");
-    }
-  }
-
-  function applyA11yPreferences() {
-    const large = localStorage.getItem(STORAGE_LARGE_TEXT) === "1";
-    const contrast = localStorage.getItem(STORAGE_HIGH_CONTRAST) === "1";
-    document.documentElement.classList.toggle("large-text", large);
-    document.documentElement.classList.toggle("high-contrast", contrast);
-    el.btnTextSize.setAttribute("aria-pressed", String(large));
-    el.btnContrast.setAttribute("aria-pressed", String(contrast));
-  }
-
-  async function restoreLastDocumentIfAny() {
-    const lastId = localStorage.getItem(STORAGE_LAST_DOC);
-    if (!lastId) return;
-    try {
-      const doc = await apiRequest(
-        "GET",
-        `/documentos/${encodeURIComponent(lastId)}?session_id=${encodeURIComponent(state.sessionId)}`
-      );
-      if (doc && doc.doc_id) {
-        loadDocumentIntoView(doc);
-      }
-    } catch {
-      // Ignore if deleted or expired; user starts on upload view
+      el.historyStatus.classList.add("is-hidden");
+      showError(err.message);
     }
   }
 
   function bindEvents() {
-    el.navUpload.addEventListener("click", () => switchView("upload"));
-    el.navHistory.addEventListener("click", loadHistory);
-    el.btnBackUpload.addEventListener("click", () => switchView("upload"));
-    el.btnOpenHistory.addEventListener("click", loadHistory);
-    el.btnRefreshHistory.addEventListener("click", loadHistory);
-    el.btnEmptyUpload.addEventListener("click", () => switchView("upload"));
+    el.btnCloseError.addEventListener("click", hideError);
 
-    el.btnTextSize.addEventListener("click", () => {
-      const next = localStorage.getItem(STORAGE_LARGE_TEXT) !== "1";
-      localStorage.setItem(STORAGE_LARGE_TEXT, next ? "1" : "0");
-      applyA11yPreferences();
+    el.langButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextLang = btn.dataset.lang === "en" ? "en" : "es";
+        state.uiLang = nextLang;
+        localStorage.setItem(STORAGE_LANG, nextLang);
+        applyUiLanguage();
+        loadDocumentsHistory();
+      });
     });
 
-    el.btnContrast.addEventListener("click", () => {
-      const next = localStorage.getItem(STORAGE_HIGH_CONTRAST) !== "1";
-      localStorage.setItem(STORAGE_HIGH_CONTRAST, next ? "1" : "0");
-      applyA11yPreferences();
-    });
-
-    el.fileInput.addEventListener("change", (e) => handleFileSelection(e.target.files?.[0]));
-    el.btnClearFile.addEventListener("click", clearSelectedFile);
-    el.btnAnalyze.addEventListener("click", analyzeDocument);
-
-    el.dropZone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      el.dropZone.classList.add("is-dragover");
-    });
-    el.dropZone.addEventListener("dragleave", () => el.dropZone.classList.remove("is-dragover"));
-    el.dropZone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      el.dropZone.classList.remove("is-dragover");
-      handleFileSelection(e.dataTransfer?.files?.[0]);
-    });
-
-    el.tabGuided.addEventListener("click", () => {
-      state.viewMode = "guided";
-      el.tabGuided.classList.add("is-active");
-      el.tabList.classList.remove("is-active");
-      el.tabGuided.setAttribute("aria-selected", "true");
-      el.tabList.setAttribute("aria-selected", "false");
-      renderResultView();
-    });
-
-    el.tabList.addEventListener("click", () => {
-      state.viewMode = "list";
-      el.tabList.classList.add("is-active");
-      el.tabGuided.classList.remove("is-active");
-      el.tabList.setAttribute("aria-selected", "true");
-      el.tabGuided.setAttribute("aria-selected", "false");
-      renderResultView();
-    });
-
-    el.btnToggleDone.addEventListener("click", () => toggleStepDone(state.guidedIndex));
-    el.btnPrevStep.addEventListener("click", () => {
-      if (state.guidedIndex > 0) {
-        state.guidedIndex -= 1;
-        renderResultView();
-      }
-    });
-    el.btnNextStep.addEventListener("click", () => {
-      const pasos = getActiveViewContent()?.pasos || [];
-      if (state.guidedIndex < pasos.length - 1) {
-        state.guidedIndex += 1;
-        renderResultView();
+    el.btnUploadPhoto.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        el.fileInput.click();
       }
     });
 
-    el.btnAudioDoc.addEventListener("click", playDocumentAudio);
-    el.btnAudioStep.addEventListener("click", () => {
-      const pasos = getActiveViewContent()?.pasos || [];
-      const txt = pasos[state.guidedIndex];
-      if (txt) playStepAudio(state.guidedIndex, txt);
+    el.fileInput.addEventListener("change", (e) => {
+      handlePhotoSelected(e.target.files && e.target.files[0]);
     });
-    el.btnTranslate.addEventListener("click", toggleTranslate);
-    el.btnViewPhoto.addEventListener("click", openOriginalPhoto);
 
-    el.btnCloseModal.addEventListener("click", closeModal);
-    el.modalBackdrop.addEventListener("click", closeModal);
+    el.btnRefreshDocs.addEventListener("click", () => {
+      hideError();
+      loadDocumentsHistory();
+    });
+
+    el.btnNewDoc.addEventListener("click", () => {
+      hideError();
+      showView("home");
+      loadDocumentsHistory();
+    });
+
+    el.btnRetryPhoto.addEventListener("click", () => {
+      hideError();
+      el.fileInput.click();
+    });
+
+    el.btnListen.addEventListener("click", handleListen);
+    el.btnTranslate.addEventListener("click", handleTranslate);
+    el.btnViewPhoto.addEventListener("click", handleViewPhoto);
+    el.btnCloseModal.addEventListener("click", closePhotoModal);
+    el.modalBackdrop.addEventListener("click", closePhotoModal);
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !el.photoModal.classList.contains("is-hidden")) {
-        closeModal();
+        closePhotoModal();
       }
     });
   }
 
-  applyA11yPreferences();
+  applyUiLanguage();
   bindEvents();
-  restoreLastDocumentIfAny();
+  loadDocumentsHistory();
 })();

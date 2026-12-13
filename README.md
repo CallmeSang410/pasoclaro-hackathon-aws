@@ -395,13 +395,29 @@ Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas está
 
 ## Frontend (`/frontend`) y AWS Amplify
 
-Interfaz web en HTML, CSS y JavaScript puro (sin React ni compilación), diseñada para adultos mayores y personas con baja visión:
+- **URL pública en vivo (AWS Amplify, `us-east-2`):** https://main.d13nvr4tlyy3zs.amplifyapp.com
+- **App ID en Amplify:** `d13nvr4tlyy3zs` (rama `main`)
 
-- Compresión automática de fotos en el navegador (`~1 MB` JPEG) antes de enviar a `POST /documentos`.
-- Navegación guiada **paso por paso** (o lista completa), lectura en voz alta con Amazon Polly (`POST /audio`), traducción español/inglés (`POST /traducir`) y vista de foto original (`GET /documentos/{id}`).
-- Progreso persistente en DynamoDB (`PUT /documentos/{id}/progreso`) sin login (`session_id` aleatorio en `localStorage`) e historial en **Mis documentos** (`GET /documentos`).
-- Controles de accesibilidad: **Texto extra grande** y **Alto contraste**.
+Interfaz web en HTML, CSS y JavaScript puro (sin React ni compilación), pensada para adultos mayores y personas con discapacidad en Latinoamérica:
 
-Para publicar en **AWS Amplify Hosting** mediante subida manual:
-1. Usa el archivo `pasoclaro-frontend-amplify.zip` ubicado en la raíz del repositorio (contiene `index.html`, `styles.css` y `app.js` en la raíz del `.zip`).
-2. En la consola de AWS Amplify (`us-east-2`), elige **Deploy without Git** → sube `pasoclaro-frontend-amplify.zip` y guarda la URL pública generada.
+- **Idioma inicial y selector:** arranca siempre en **Español (`es`)** por defecto si aún no hay preferencia guardada en `localStorage`, con selector **Español / English** persistente.
+- **Compresión en el navegador:** redimensiona la foto en `<canvas>` a máximo `1600 px` de lado, la convierte a JPEG (calidad `0.8`, límite `4 MB`) y envía el base64 limpio (sin prefijo `data:image/jpeg;base64,`) a `POST /documentos`.
+- **Pantalla de resultado accesible:** tarjetas grandes (`>= 56 px`, fuente `>= 18 px`), progreso en tiempo real (`PUT /documentos/{id}/progreso`), banner y resaltado amarillo para pasos con `⚠️` (`requiere_verificacion`), lectura en voz alta con Amazon Polly (`POST /audio`), traducción español/inglés (`POST /traducir`), foto original (`GET /documentos/{id}`) e historial en **Mis documentos** (`GET /documentos`).
+
+### Correr localmente
+
+```bash
+npx serve frontend
+```
+
+Luego abre la URL local que imprime `serve` (por defecto `http://localhost:3000`).
+
+### Desplegar en AWS Amplify (`us-east-2`)
+
+1. Empaqueta `index.html`, `styles.css` y `app.js` directamente en la raíz de `pasoclaro-frontend-amplify.zip`:
+
+```bash
+zip -j pasoclaro-frontend-amplify.zip frontend/index.html frontend/styles.css frontend/app.js
+```
+
+2. Sube y despliega el `.zip` mediante AWS CLI (`aws amplify create-deployment`, `PUT` a `zipUploadUrl`, `aws amplify start-deployment` sobre la app `d13nvr4tlyy3zs`, rama `main`) o desde la consola de AWS Amplify (**Deploy without Git** en `us-east-2`).
