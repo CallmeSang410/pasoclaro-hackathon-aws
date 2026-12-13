@@ -381,3 +381,7 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
+
+# PasoClaro backend
+backend/.build/
+backend/**/__pycache__/
