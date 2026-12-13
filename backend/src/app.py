@@ -1,4 +1,4 @@
-"""PasoClaro API - Lambda handler for API Gateway HTTP API (payload v2.0).
+"""ClarIA API - Lambda handler for API Gateway HTTP API (payload v2.0).
 
 Implemented routes:
     POST /documentos                         -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
@@ -162,7 +162,7 @@ _ACCION_AYUDA_RE = re.compile(
 )
 MIN_PARECIDO_NOMBRE = 0.8  # copied vs interpreted drug name; "Amxclvnto" vs "Amoxicilina" = 0.60
 
-SYSTEM_PROMPT = """Eres PasoClaro, un asistente que ayuda a personas de Latinoamerica, sobre todo adultos mayores y \
+SYSTEM_PROMPT = """Eres ClarIA, un asistente que ayuda a personas de Latinoamerica, sobre todo adultos mayores y \
 personas con discapacidad, a entender documentos y papeles del dia a dia, explicados en lenguaje muy sencillo. \
 Aceptas tres tipos de documentos:
 - salud: recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas medicas, etc.
@@ -255,7 +255,7 @@ INSTRUCCION_USUARIO = {
     ),
 }
 
-TRANSLATE_SYSTEM_PROMPT = """Eres PasoClaro. Traduce el contenido de una guia de documento ya procesada para adultos mayores \
+TRANSLATE_SYSTEM_PROMPT = """Eres ClarIA. Traduce el contenido de una guia de documento ya procesada para adultos mayores \
 y personas con baja vision. Responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
 con exactamente estas claves:
 {

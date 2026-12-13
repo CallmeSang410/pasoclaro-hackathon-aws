@@ -1,7 +1,10 @@
-# pasoclaro-hackathon-aws
-PasoClaro - Hackathon AWS desde cero (Código Facilito), Reto 3 Impacto Social
+# ClarIA
 
-PasoClaro ayuda a adultos mayores y personas con discapacidad en Latinoamérica a entender sus documentos y papeles del
+**ClarIA: tus papeles, paso a paso** / *ClarIA: your paperwork, step by step*
+
+ClarIA - Hackathon AWS desde cero (Código Facilito), Reto 3 Impacto Social
+
+ClarIA ayuda a adultos mayores y personas con discapacidad en Latinoamérica a entender sus documentos y papeles del
 día a día: documentos de salud (recetas, órdenes de laboratorio, indicaciones de alta) y trámites (recibos de luz o
 agua, constancias del seguro social (INSS, IMSS, IESS, etc.), requisitos del documento de identidad (cédula, DNI, INE,
 etc.), matrícula universitaria, cartas o notificaciones oficiales). También explica **formularios**, en
@@ -9,7 +12,7 @@ papel o en pantalla (una foto del papel o una captura de una página web o app):
 encontrar ese dato. Se toma una foto del documento y la app devuelve un resumen en lenguaje simple, los pasos a seguir
 y un aviso, y lo puede leer en voz alta.
 
-PasoClaro usa el país, la moneda y los nombres de instituciones que aparecen en cada documento, sin asumir ningún país
+ClarIA usa el país, la moneda y los nombres de instituciones que aparecen en cada documento, sin asumir ningún país
 si el documento no lo dice, y responde en español neutro (tuteo, sin voseo ni modismos) o, si se pide, en inglés
 (`"idioma": "en"`), aunque el documento esté en español. El equipo es de Nicaragua, por
 eso algunos documentos de prueba de este README son nicaragüenses (córdobas `C$`, INSS, NIS del recibo de luz).
@@ -17,6 +20,8 @@ eso algunos documentos de prueba de este README son nicaragüenses (córdobas `C
 ## Backend
 
 Todo vive en `us-east-2` (cuenta `018702068663`).
+
+> Los recursos de AWS conservan el nombre interno `pasoclaro` (Lambda, API, bucket, tabla DynamoDB y rol IAM).
 
 | Pieza | Recurso |
 |---|---|
