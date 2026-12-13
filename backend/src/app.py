@@ -5,7 +5,9 @@ Implemented routes:
     GET  /documentos?session_id=...          -> all documents of a session (DynamoDB Query)
     GET  /documentos/{id}?session_id=...     -> one document + presigned image URL
     PUT  /documentos/{id}/progreso?session_id=...  -> mark completed steps (UpdateItem)
-    POST /audio                              -> Polly (standard, Lupe) mp3 of a document or free text
+    POST /audio                              -> Polly (standard: Lupe "es", Joanna "en") mp3 of a document or text
+
+POST /documentos and POST /audio (free text) accept "idioma": "es" (default) | "en".
 """
 
 import base64
@@ -43,48 +45,119 @@ MAX_IMAGE_BYTES = 4 * 1024 * 1024  # Lambda sync payload limit is 6 MB (base64 a
 PRESIGNED_TTL = 900  # seconds the image URL returned by GET /documentos/{id} stays valid
 AUDIO_URL_TTL = 3600  # seconds the mp3 URL returned by POST /audio stays valid
 MAX_AUDIO_CHARS = 3000  # Polly SynthesizeSpeech limit for plain text
-POLLY_VOICE = "Lupe"  # Spanish (US); neural is not available in us-east-2, so engine=standard
+IDIOMAS = ("es", "en")
+# Standard voices (neural is not available in us-east-2).
+POLLY_VOICES = {"es": "Lupe", "en": "Joanna"}
 MAX_PASOS = 8
 MAX_PASOS_FORMULARIO = 10  # one step per field, easy fields grouped
 CATEGORIAS = ("salud", "tramite", "formulario", "otro")
-AVISO_FORMULARIO = "Revisa todo antes de enviar o entregar el formulario."
-NOTA_DATO_PRIVADO = "Escribe esto tú mismo, no lo compartas con nadie."
-# Where common personal data is printed (Latin America); used when the model only says "lo sabes tu" (accents stripped).
+
+# Every fixed text the code adds to a document, per language.
+TEXTOS = {
+    "es": {
+        "aviso": {
+            "salud": "Esta información no sustituye la consulta con un profesional de salud.",
+            "tramite": "Confirma los requisitos, montos y fechas directamente en la institución correspondiente.",
+            "formulario": "Revisa todo antes de enviar o entregar el formulario.",
+            "otro": "Si tienes dudas sobre este documento, consúltalo con la persona o institución que lo emitió.",
+        },
+        "resumen_verificar": (
+            "Atencion: parte de este documento no se lee bien. Los datos marcados pueden estar equivocados; "
+            "confirmalos antes de seguirlos."
+        ),
+        "prefijo_no_se_lee": "⚠️ No se lee bien:",
+        "nota_privado": "Escribe esto tú mismo, no lo compartas con nadie.",
+        "encabezado_alarma": "Señales de alarma, busca atención médica de inmediato si:",
+        "quien": {"salud": "el farmaceutico", "otro": "la institucion correspondiente"},
+        "nota_dudoso": '(en el documento dice "{original}"; confirmalo con {quien})',
+        "sueltos": "{prefijo} {lista}. Confirmalo con {quien}.",
+        "pago": "Paga {monto}",
+        "pago_total": "el total del recibo",
+        "pago_limite": " a más tardar el {limite} (fecha límite de pago).",
+        "pago_corte": " Si no pagas, te pueden cortar el servicio a partir del {corte} (fecha de corte).",
+        "campo": "Campo '{nombre}'",
+        "campos": "Campos {nombres}",
+        "y": "y",
+        "escribe": "escribe ",
+        "datos_personales": "escribe tus datos personales",
+        "donde": {
+            "luz": "está en tu recibo de luz",
+            "agua": "está en tu recibo de agua",
+            "seguro": "está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)",
+            "banco": "está en tu libreta o estado de cuenta del banco",
+            "identidad": "está en tu documento de identidad (cédula, DNI, INE, etc.)",
+        },
+        "paso": "Paso {n}:",
+        "recuerda": "Recuerda:",
+    },
+    "en": {
+        "aviso": {
+            "salud": "This information does not replace a consultation with a health professional.",
+            "tramite": "Confirm the requirements, amounts and dates directly with the corresponding institution.",
+            "formulario": "Review everything before submitting or handing in the form.",
+            "otro": "If you have questions about this document, ask the person or institution that issued it.",
+        },
+        "resumen_verificar": (
+            "Attention: part of this document is hard to read. The marked information may be wrong; "
+            "confirm it before following it."
+        ),
+        "prefijo_no_se_lee": "⚠️ Hard to read:",
+        "nota_privado": "Write this yourself, don't share it with anyone.",
+        "encabezado_alarma": "Warning signs, seek medical care right away if:",
+        "quien": {"salud": "the pharmacist", "otro": "the corresponding institution"},
+        "nota_dudoso": '(the document says "{original}"; check it with {quien})',
+        "sueltos": "{prefijo} {lista}. Check it with {quien}.",
+        "pago": "Pay {monto}",
+        "pago_total": "the bill total",
+        "pago_limite": " by {limite} (payment due date).",
+        "pago_corte": " If you don't pay, your service may be cut off starting {corte} (cut-off date).",
+        "campo": "Field '{nombre}'",
+        "campos": "Fields {nombres}",
+        "y": "and",
+        "escribe": "write ",
+        "datos_personales": "write your personal information",
+        "donde": {
+            "luz": "it's on your electricity bill",
+            "agua": "it's on your water bill",
+            "seguro": "it's on your social security card (INSS, IMSS, IESS, etc.)",
+            "banco": "it's in your bank passbook or bank statement",
+            "identidad": "it's on your ID document (cédula, DNI, INE, etc.)",
+        },
+        "paso": "Step {n}:",
+        "recuerda": "Remember:",
+    },
+}
+# Patterns below run on text with accents stripped and lowercased, and accept Spanish and English wording.
+# Where common personal data is printed; used when the model only says "lo sabes tu" / "you know it".
 _DONDE_CONOCIDO = (
-    (r"\bnis\b|recibo de luz", "está en tu recibo de luz"),
-    (r"recibo de(?:l)? agua", "está en tu recibo de agua"),
-    (r"\bnss\b|seguro social|\binss\b|\bimss\b|\biess\b",
-     "está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)"),
-    (r"cuenta bancaria|numero de cuenta|\biban\b", "está en tu libreta o estado de cuenta del banco"),
-    (r"cedula|\bdni\b|\bine\b|documento de identidad", "está en tu documento de identidad (cédula, DNI, INE, etc.)"),
+    (r"\bnis\b|recibo de luz|electricity bill|power bill", "luz"),
+    (r"recibo de(?:l)? agua|water bill", "agua"),
+    (r"\bnss\b|seguro social|\binss\b|\bimss\b|\biess\b|social security|\bssn\b", "seguro"),
+    (r"cuenta bancaria|numero de cuenta|\biban\b|bank account|account number", "banco"),
+    (r"cedula|\bdni\b|\bine\b|documento de identidad|\bid number\b|identity|identification", "identidad"),
 )
-# Fields that can be grouped into one step when a form has more than 10 fields (accents stripped).
+_DONDE_GENERICO_RE = re.compile(r"lo (?:sabes|eliges) tu|you (?:already )?(?:know|choose) (?:it|this)")
+# Fields that can be grouped into one step when a form has more than 10 fields.
 _CAMPO_FACIL_RE = re.compile(
     r"nombre|apellido|direccion|domicilio|telefono|celular|correo|e-?mail|fecha de nacimiento|sexo|genero|edad"
+    r"|\bname\b|surname|address|phone|mobile|date of birth|\bsex\b|gender|\bage\b"
 )
-# Form fields the user must fill alone (accents already stripped before matching).
+# Form fields the user must fill alone.
 _DATO_PRIVADO_RE = re.compile(
-    r"contrasena|password|\bclave\b(?! de elector| unica| catastral)|\bpin\b|\bcvv\b|\bcvc\b|codigo de seguridad|codigo de verificacion"
+    r"contrasena|password|passcode|\bclave\b(?! de elector| unica| catastral)|\bpin\b|\bcvv\b|\bcvc\b"
+    r"|codigo de seguridad|codigo de verificacion|security code|verification code"
     r"|tarjeta de (?:credito|debito)|numero de (?:la )?tarjeta|cuenta bancaria|numero de (?:la )?cuenta|\biban\b"
+    r"|card number|credit card|debit card|bank account|account number"
 )
-PREFIJO_NO_SE_LEE = "⚠️ No se lee bien:"
-_NO_SE_LEE_RE = re.compile(r"^\W*no se lee bien\s*[:\-.,]?\s*", re.IGNORECASE)
-AVISO_POR_DEFECTO = {
-    "salud": "Esta información no sustituye la consulta con un profesional de salud.",
-    "tramite": "Confirma los requisitos, montos y fechas directamente en la institución correspondiente.",
-    "formulario": AVISO_FORMULARIO,
-    "otro": "Si tienes dudas sobre este documento, consúltalo con la persona o institución que lo emitió.",
-}
+_NO_SE_LEE_RE = re.compile(r"^\W*(?:no se lee bien|hard to read)\s*[:\-.,]?\s*", re.IGNORECASE)
 MAX_CIERRE_AUDIO = 200  # the closing sentence of the audio stays short
-ENCABEZADO_ALARMA = "Señales de alarma, busca atención médica de inmediato si:"
 MAX_ALARMA_AUDIO = 400  # the alarm part of the audio closing is never cut to the short-closing limit
-# Steps that talk about urgent care; used when the model leaves senales_alarma empty (accents stripped).
-_PASO_URGENCIA_RE = re.compile(r"urgencia|emergencia")
-# Words that mean "go get help" at the start of an alarm sign, before its "si ..." condition (accents stripped).
-_ACCION_AYUDA_RE = re.compile(r"urgencia|emergencia|medic|doctor|hospital|acud|llam|busca|\bve\b|\bir\b|regres|consulta")
-AVISO_RESUMEN_VERIFICAR = (
-    "Atencion: parte de este documento no se lee bien. Los datos marcados pueden estar equivocados; "
-    "confirmalos antes de seguirlos."
+# Steps that talk about urgent care; used when the model leaves senales_alarma empty.
+_PASO_URGENCIA_RE = re.compile(r"urgencia|emergencia|emergency|urgent care|\ber\b")
+# Words that mean "go get help" at the start of an alarm sign, before its "si/if ..." condition.
+_ACCION_AYUDA_RE = re.compile(
+    r"urgencia|emergencia|medic|doctor|hospital|acud|llam|busca|\bve\b|\bir\b|regres|consulta"
+    r"|emergency|\bgo\b|call|seek|get help|return|visit|\bsee\b"
 )
 MIN_PARECIDO_NOMBRE = 0.8  # copied vs interpreted drug name; "Amxclvnto" vs "Amoxicilina" = 0.60
 
@@ -109,7 +182,7 @@ no una descripcion", "seguro": true o false}],
   "campos": [{"nombre": "nombre del campo tal como aparece, sin asteriscos", "que_escribir": "que escribir, en \
 palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
 encuentra la persona ese dato", "privado": true o false}],
-  "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
+  "resumen": "explicacion muy sencilla (nivel primaria), 2 a 4 frases, sin tecnicismos",
   "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
   "requiere_verificacion": true o false,
   "pago": {"monto": "monto total a pagar copiado exactamente como aparece, con su moneda, o null", \
@@ -155,6 +228,31 @@ esten en los pasos o en el aviso. Si el documento no menciona ninguna, deja []. 
 escritas.
 12. Si es un recibo, factura o aviso de cobro, llena "pago" con los valores del documento (copiados tal cual, sin \
 calcular ni convertir). Si el documento no es un cobro, o un dato no aparece, usa null."""
+
+# Appended to SYSTEM_PROMPT per request. Copied values are never translated.
+REGLA_IDIOMA = {
+    "es": "\n13. IDIOMA DE RESPUESTA: espanol.",
+    "en": """
+13. IDIOMA DE RESPUESTA: INGLES. Esta regla reemplaza la regla 10. Escribe en ingles sencillo (nivel primaria) \
+TODOS los textos: tipo_documento, resumen, pasos, campos.que_escribir, campos.donde_encontrarlo y senales_alarma, \
+aunque el documento este en espanol. Trata a la persona de "you". Frecuencias en ingles: "2 times a day (every 12 \
+hours)". Prefijo en ingles: "⚠️ Hard to read:" en lugar de "⚠️ No se lee bien:". NO traduzcas lo que se copia del \
+documento: datos_clave.texto_original, campos.nombre, nombres de medicamentos, montos con su moneda, fechas, \
+valores de "pago" y nombres de instituciones.""",
+}
+INSTRUCCION_USUARIO = {
+    "es": (
+        "Analiza este documento y responde solo con el JSON indicado. "
+        "Recuerda: cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', "
+        "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'. "
+        "Si algo no se lee con seguridad, no adivines: usa el prefijo de la regla 4."
+    ),
+    "en": (
+        "Analyze this document and answer only with the JSON described. Write every text in simple English, "
+        "even if the document is in Spanish. Medication frequency as 'N times a day (every X hours)'. "
+        "If something is hard to read, do not guess: use the prefix '⚠️ Hard to read:'."
+    ),
+}
 
 
 class BadRequest(Exception):
@@ -226,6 +324,7 @@ _FREQ_RE = re.compile(
 
 
 def _frecuencia(match):
+    """Spanish rewrite of a "cada N horas" match."""
     horas = int(match.group(1))
     if horas <= 0:
         return match.group(0)
@@ -239,37 +338,57 @@ def _frecuencia(match):
     return f"cada {horas} horas"
 
 
-def normalizar_frecuencias(texto):
+# English: "every 12 hours" plus the wording around it ("once", "2 times a day (", trailing ")").
+# "times" is required after a number so the dose in "take 1 every 8 hours" is not swallowed.
+_FREQ_EN_RE = re.compile(
+    r"(?:\b(?:once|twice|thrice|(?:\d+|one|two|three|four)\s+times?)\s+(?:(?:a|per)\s+day\s*)?)?"
+    r"(?:\(\s*)?\bevery\s+(\d+)\s*(?:hours?|hrs?|h)\b(?:\s*\))?",
+    re.IGNORECASE,
+)
+
+
+def _frequency(match):
+    """English rewrite of an "every N hours" match: "N times a day (every X hours)"."""
+    horas = int(match.group(1))
+    if horas <= 0:
+        return match.group(0)
+    if horas < 24 and 24 % horas == 0:
+        return f"{24 // horas} times a day (every {horas} hours)"
+    if horas == 24:
+        return "once a day (every 24 hours)"
+    if horas % 24 == 0:
+        return f"once every {horas // 24} days (every {horas} hours)"
+    return f"every {horas} hours"
+
+
+def normalizar_frecuencias(texto, idioma="es"):
     """Deterministic: the LLM gets 24/N wrong, so frequencies are computed here, not by Nova."""
+    if idioma == "en":
+        return _FREQ_EN_RE.sub(_frequency, texto)
     return _FREQ_RE.sub(_frecuencia, texto)
 
 
-def _analyze_with_nova(img, fmt):
+def _analyze_with_nova(img, fmt, idioma="es"):
     resp = bedrock.converse(
         modelId=MODEL_ID,
-        system=[{"text": SYSTEM_PROMPT}],
+        system=[{"text": SYSTEM_PROMPT + REGLA_IDIOMA[idioma]}],
         messages=[
             {
                 "role": "user",
                 "content": [
                     {"image": {"format": fmt, "source": {"bytes": img}}},
-                    {
-                        "text": "Analiza este documento y responde solo con el JSON indicado. "
-                        "Recuerda: cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', "
-                        "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'. "
-                        "Si algo no se lee con seguridad, no adivines: usa el prefijo de la regla 4."
-                    },
+                    {"text": INSTRUCCION_USUARIO[idioma]},
                 ],
             }
         ],
         inferenceConfig={"maxTokens": 1500, "temperature": 0.2},
     )
     text = "".join(c.get("text", "") for c in resp["output"]["message"]["content"])
-    return normalizar_analisis(_extract_json(text))
+    return normalizar_analisis(_extract_json(text), idioma)
 
 
 def _es_verdadero(valor):
-    return valor is True or str(valor).strip().lower() in ("true", "si", "sí", "1")
+    return valor is True or str(valor).strip().lower() in ("true", "si", "sí", "yes", "1")
 
 
 def _sin_acentos(s):
@@ -314,109 +433,119 @@ def _paso_usa_dato(paso, dato):
     return bool(numeros) and all(n in numeros_paso for n in numeros)
 
 
-def marcar_pasos_dudosos(pasos, dudosos, categoria):
+def marcar_pasos_dudosos(pasos, dudosos, categoria, idioma="es"):
     """Prefix every step that uses a guessed value and show what the paper really says.
 
     Returns (pasos, sueltos): sueltos is a warning for guessed values no step mentions, or "".
     """
-    quien = _quien_confirma(categoria)
+    t = TEXTOS[idioma]
+    prefijo = t["prefijo_no_se_lee"]
+    quien = _quien_confirma(categoria, idioma)
     pasos = list(pasos)
     no_usados = []
     for dato in dudosos:
         original = str(dato.get("texto_original", "")).strip()
-        nota = f'(en el documento dice "{original}"; confirmalo con {quien})'
+        nota = t["nota_dudoso"].format(original=original, quien=quien)
         usados = [i for i, p in enumerate(pasos) if _paso_usa_dato(p, dato)]
         for i in usados:
             if nota not in pasos[i]:
-                cuerpo = pasos[i][len(PREFIJO_NO_SE_LEE):].strip() if pasos[i].startswith(PREFIJO_NO_SE_LEE) else pasos[i]
-                pasos[i] = f"{PREFIJO_NO_SE_LEE} {cuerpo} {nota}"
+                cuerpo = pasos[i][len(prefijo):].strip() if pasos[i].startswith(prefijo) else pasos[i]
+                pasos[i] = f"{prefijo} {cuerpo} {nota}"
         if not usados:
             no_usados.append(f'"{original}"')
-    sueltos = f"{PREFIJO_NO_SE_LEE} {', '.join(no_usados)}. Confirmalo con {quien}." if no_usados else ""
+    sueltos = t["sueltos"].format(prefijo=prefijo, lista=", ".join(no_usados), quien=quien) if no_usados else ""
     return pasos, sueltos
 
 
-def _quien_confirma(categoria):
-    return "el farmaceutico" if categoria == "salud" else "la institucion correspondiente"
+def _quien_confirma(categoria, idioma="es"):
+    quien = TEXTOS[idioma]["quien"]
+    return quien["salud"] if categoria == "salud" else quien["otro"]
 
 
 def max_pasos(categoria):
     return MAX_PASOS_FORMULARIO if categoria == "formulario" else MAX_PASOS
 
 
-def nota_dato_privado(paso):
+def nota_dato_privado(paso, idioma="es"):
     """Form steps about passwords, PINs or bank data always end telling the user to type it alone."""
     plano = _sin_acentos(paso)
-    if not _DATO_PRIVADO_RE.search(plano) or _sin_acentos(NOTA_DATO_PRIVADO) in plano:
+    ya_esta = any(_sin_acentos(TEXTOS[i]["nota_privado"]) in plano for i in IDIOMAS)
+    if not _DATO_PRIVADO_RE.search(plano) or ya_esta:
         return paso
     paso = paso.rstrip()
     separador = " " if paso.endswith((".", "!", "?")) else ". "
-    return f"{paso}{separador}{NOTA_DATO_PRIVADO}"
+    return f"{paso}{separador}{TEXTOS[idioma]['nota_privado']}"
 
 
-def _donde_conocido(nombre):
+def _donde_conocido(nombre, idioma="es"):
     plano = _sin_acentos(nombre)
-    return next((donde for patron, donde in _DONDE_CONOCIDO if re.search(patron, plano)), "")
+    clave = next((clave for patron, clave in _DONDE_CONOCIDO if re.search(patron, plano)), None)
+    return TEXTOS[idioma]["donde"][clave] if clave else ""
 
 
-def _campo(campo):
+def _campo(campo, idioma="es"):
     """Return (nombre, que, donde) cleaned up; 'donde' falls back to a known document for common personal data."""
     nombre = re.sub(r"\s*\*\s*", " ", str(campo.get("nombre", ""))).strip(" :")
     que = str(campo.get("que_escribir", "")).strip().rstrip(".")
     donde = str(campo.get("donde_encontrarlo", "")).strip().rstrip(".")
-    if "formulario" in _sin_acentos(donde):  # "esta en la primera parte del formulario" helps nobody
+    if re.search(r"formulario|\bform\b", _sin_acentos(donde)):  # "the first part of the form" helps nobody
         donde = ""
-    # The model answers "lo sabes tu" by default, even for data printed on a known document.
-    if not donde or re.fullmatch(r"lo (?:sabes|eliges) tu", _sin_acentos(donde)):
-        donde = _donde_conocido(nombre) or donde
+    # The model answers "lo sabes tu" / "you know it" by default, even for data printed on a known document.
+    if not donde or _DONDE_GENERICO_RE.fullmatch(_sin_acentos(donde)):
+        donde = _donde_conocido(nombre, idioma) or donde
     return nombre, que, donde
 
 
-def pasos_de_formulario(campos, limite=MAX_PASOS_FORMULARIO):
+def pasos_de_formulario(campos, limite=MAX_PASOS_FORMULARIO, idioma="es"):
     """Build one step per form field in code, so format, grouping and privacy notes do not depend on the model.
 
     If there are more fields than steps, the easy ones (name, address, phone...) are grouped into one step.
     Private fields (password, PIN, bank data) are never grouped or dropped.
     """
+    t = TEXTOS[idioma]
     items = []
     for c in campos or []:
         if not isinstance(c, dict):
             continue
-        nombre, que, donde = _campo(c)
+        nombre, que, donde = _campo(c, idioma)
         if not nombre:
             continue
         privado = _es_verdadero(c.get("privado")) or bool(_DATO_PRIVADO_RE.search(_sin_acentos(nombre)))
         facil = not privado and bool(_CAMPO_FACIL_RE.search(_sin_acentos(nombre)))
         detalle = ", ".join(x for x in (que, donde) if x)
-        texto = f"Campo '{nombre}': {detalle}." if detalle else f"Campo '{nombre}'."
+        etiqueta = t["campo"].format(nombre=nombre)
+        texto = f"{etiqueta}: {detalle}." if detalle else f"{etiqueta}."
         if privado:
-            texto = f"{texto} {NOTA_DATO_PRIVADO}"
+            texto = f"{texto} {t['nota_privado']}"
         items.append({"nombre": nombre, "que": que, "donde": donde, "texto": texto, "facil": facil})
 
     faciles = [i for i in items if i["facil"]]
     if len(items) > limite and len(faciles) >= 2:
         primero = items.index(faciles[0])
-        agrupado = _paso_agrupado(faciles)
+        agrupado = _paso_agrupado(faciles, idioma)
         items = [i for i in items if not i["facil"]]
         items.insert(primero, {"texto": agrupado})
     return juntar_sobrantes([i["texto"] for i in items], limite)
 
 
-def _lista(partes):
-    return partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + f" y {partes[-1]}"
+def _lista(partes, idioma="es"):
+    y = TEXTOS[idioma]["y"]
+    return partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + f" {y} {partes[-1]}"
 
 
-def _paso_agrupado(faciles):
+def _paso_agrupado(faciles, idioma="es"):
     """One compact step: "Campos 'A', 'B' y 'C': escribe tu a, tu b y tu c; lo sabes tú." (each 'donde' once)."""
-    nombres = _lista([f"'{i['nombre']}'" for i in faciles])
+    t = TEXTOS[idioma]
+    nombres = _lista([f"'{i['nombre']}'" for i in faciles], idioma)
     ques = [i["que"] for i in faciles if i["que"]]
-    if ques and all(_sin_acentos(q).startswith("escribe ") for q in ques):
-        que = "escribe " + _lista([q[len("escribe "):] for q in ques])
+    verbo = t["escribe"]
+    if ques and all(_sin_acentos(q).startswith(verbo) for q in ques):
+        que = verbo + _lista([q[len(verbo):] for q in ques], idioma)
     else:
         que = "; ".join(ques)
     dondes = list(dict.fromkeys(i["donde"] for i in faciles if i["donde"]))  # unique, in order
-    detalle = "; ".join(x for x in (que, "; ".join(dondes)) if x) or "escribe tus datos personales"
-    return f"Campos {nombres}: {detalle}."
+    detalle = "; ".join(x for x in (que, "; ".join(dondes)) if x) or t["datos_personales"]
+    return f"{t['campos'].format(nombres=nombres)}: {detalle}."
 
 
 def juntar_sobrantes(pasos, limite):
@@ -432,34 +561,34 @@ def limpiar_senal(senal):
     The text before "si" is removed only when it is a call for help, so "dolor de pecho si caminas" stays intact.
     """
     senal = str(senal).strip().rstrip(".;")
-    m = re.match(r"^(.*?)\bsi\s+(.+)$", senal, flags=re.IGNORECASE)
+    m = re.match(r"^(.*?)\b(?:si|if)\s+(.+)$", senal, flags=re.IGNORECASE)
     if m and (not m.group(1).strip() or _ACCION_AYUDA_RE.search(_sin_acentos(m.group(1)))):
         senal = m.group(2).strip()
     return senal
 
 
-def senales_de_alarma(data, pasos):
+def senales_de_alarma(data, pasos, idioma="es"):
     """Alarm signs from the model's internal field, or recovered from steps that mention urgent care."""
     senales = [str(x) for x in (data.get("senales_alarma") or []) if str(x).strip()]
     if not senales:
         senales = [p for p in pasos if _PASO_URGENCIA_RE.search(_sin_acentos(p))]
-    senales = [normalizar_frecuencias(limpiar_senal(x)) for x in senales]
+    senales = [normalizar_frecuencias(limpiar_senal(x), idioma) for x in senales]
     # They follow a colon: "Dolor de pecho" -> "dolor de pecho" (acronyms such as "TA" stay as they are).
     senales = [x[0].lower() + x[1:] if len(x) > 1 and not x[:2].isupper() else x for x in senales]
     return list(dict.fromkeys(x for x in senales if x))  # unique, in order
 
 
-def agregar_alarma(aviso, senales):
+def agregar_alarma(aviso, senales, idioma="es"):
     """Always end 'aviso' with the alarm signs, even if the model already mentioned them in other words."""
     if not senales:
         return aviso
-    return f"{aviso.rstrip()} {ENCABEZADO_ALARMA} {'; '.join(senales)}.".strip()
+    return f"{aviso.rstrip()} {TEXTOS[idioma]['encabezado_alarma']} {'; '.join(senales)}.".strip()
 
 
 def _valor_pago(valor):
     """A payment value is usable only if it has digits (the model sometimes writes a label or "no indica")."""
     valor = str(valor or "").strip().rstrip(".")
-    valor = re.sub(r"^(?:el|del)\s+", "", valor, flags=re.IGNORECASE)
+    valor = re.sub(r"^(?:el|del|the|on|by)\s+", "", valor, flags=re.IGNORECASE)
     return valor if re.search(r"\d", valor) else ""
 
 
@@ -484,7 +613,7 @@ def _menciona_fecha(paso, fecha):
     return dia in del_paso and (anio is None or anio in del_paso)
 
 
-def paso_de_pago(pago):
+def paso_de_pago(pago, idioma="es"):
     """First step of a bill, built in code: amount, due date and cut-off date exactly as printed."""
     if not isinstance(pago, dict):
         return ""
@@ -493,10 +622,11 @@ def paso_de_pago(pago):
     corte = _valor_pago(pago.get("fecha_corte"))
     if not monto and not limite:
         return ""
-    paso = f"Paga {monto or 'el total del recibo'}"
-    paso += f" a más tardar el {limite} (fecha límite de pago)." if limite else "."
+    t = TEXTOS[idioma]
+    paso = t["pago"].format(monto=monto or t["pago_total"])
+    paso += t["pago_limite"].format(limite=limite) if limite else "."
     if corte:
-        paso += f" Si no pagas, te pueden cortar el servicio a partir del {corte} (fecha de corte)."
+        paso += t["pago_corte"].format(corte=corte)
     return paso
 
 
@@ -505,15 +635,16 @@ def repite_pago(paso, pago):
     if not isinstance(pago, dict):
         return False
     plano = _sin_acentos(paso)
-    if not re.search(r"\bpag|\bcort|suspen|fecha limite|vence", plano):
+    if not re.search(r"\bpag|\bcort|suspen|fecha limite|vence|\bpay|\bcut|disconnect|due|deadline", plano):
         return False
     monto = _valor_pago(pago.get("monto"))
     fechas = [_valor_pago(pago.get(k)) for k in ("fecha_limite", "fecha_corte")]
     return bool(monto and _menciona_monto(paso, monto)) or any(f and _menciona_fecha(paso, f) for f in fechas)
 
 
-def normalizar_analisis(data):
+def normalizar_analisis(data, idioma="es"):
     """Enforce the response contract in code: the model does not always follow the format exactly."""
+    t = TEXTOS[idioma]
     categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
     if categoria not in CATEGORIAS:
         categoria = "otro"
@@ -521,14 +652,14 @@ def normalizar_analisis(data):
     paso_pago = ""
     if categoria == "formulario":
         # Preferred: structured fields. Fallback: the model's own steps, merging the overflow instead of cutting it.
-        fuente = pasos_de_formulario(data.get("campos"), limite) or juntar_sobrantes(
+        fuente = pasos_de_formulario(data.get("campos"), limite, idioma) or juntar_sobrantes(
             [str(p) for p in (data.get("pasos") or []) if str(p).strip()], limite
         )
     else:
         fuente = [str(p) for p in (data.get("pasos") or [])]
         if categoria == "tramite":
             # Bills: paying always comes first, with amount, due date and cut-off date.
-            paso_pago = paso_de_pago(data.get("pago"))
+            paso_pago = paso_de_pago(data.get("pago"), idioma)
             if paso_pago:
                 fuente = [paso_pago] + [p for p in fuente if not repite_pago(p, data["pago"])]
         fuente = fuente[:limite]
@@ -538,31 +669,31 @@ def normalizar_analisis(data):
         if not p:
             continue
         # Same prefix always, whatever variant the model wrote ("No se lee bien:", "(!) no se lee bien -", ...).
-        p = _NO_SE_LEE_RE.sub(PREFIJO_NO_SE_LEE + " ", p, count=1)
-        p = normalizar_frecuencias(p)
+        p = _NO_SE_LEE_RE.sub(t["prefijo_no_se_lee"] + " ", p, count=1)
+        p = normalizar_frecuencias(p, idioma)
         if categoria == "formulario":
-            p = nota_dato_privado(p)
+            p = nota_dato_privado(p, idioma)
         pasos.append(p)
     # Built in code, never taken from the model: it copied one category's template into another
     # ("Revisa todo antes de enviar el formulario" or "confirmar los montos" on a prescription).
-    aviso = AVISO_POR_DEFECTO[categoria]
+    aviso = t["aviso"][categoria]
     dudosos = [d for d in (data.get("datos_clave") or []) if isinstance(d, dict) and dato_dudoso(d)]
     if dudosos:
-        pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria)
+        pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria, idioma)
         if sueltos and len(pasos) < limite:
             pasos.insert(1 if paso_pago else 0, sueltos)  # the payment step stays first
         elif sueltos:  # never drop a real step (the last one is often the alarm sign) to fit the warning
             aviso = f"{sueltos} {aviso}"
     # Alarm signs are guaranteed in 'aviso': the model sometimes drops them from the steps to fit the limit.
-    aviso = agregar_alarma(aviso, senales_de_alarma(data, pasos))
+    aviso = agregar_alarma(aviso, senales_de_alarma(data, pasos, idioma), idioma)
     requiere = (
         _es_verdadero(data.get("requiere_verificacion"))
         or bool(dudosos)
-        or any(p.startswith(PREFIJO_NO_SE_LEE) for p in pasos)
+        or any(p.startswith(t["prefijo_no_se_lee"]) for p in pasos)
     )
-    resumen = normalizar_frecuencias(str(data.get("resumen", "")))
+    resumen = normalizar_frecuencias(str(data.get("resumen", "")), idioma)
     if requiere:  # the summary may repeat guessed names/doses as facts, and the audio reads it first
-        resumen = f"{AVISO_RESUMEN_VERIFICAR} {resumen}".strip()
+        resumen = f"{t['resumen_verificar']} {resumen}".strip()
     return {
         "categoria": categoria,
         "tipo_documento": str(data.get("tipo_documento", "")),
@@ -570,6 +701,7 @@ def normalizar_analisis(data):
         "pasos": pasos,
         "aviso": aviso,
         "requiere_verificacion": requiere,
+        "idioma": idioma,
     }
 
 
@@ -579,18 +711,29 @@ def compat_documento(item):
         item["aviso"] = item.pop("aviso_medico")
     item.setdefault("categoria", "salud")  # before the change every document was a health document
     item.setdefault("requiere_verificacion", False)
+    item.setdefault("idioma", "es")  # documents saved before language support were all Spanish
     return item
+
+
+def idioma_param(valor):
+    """Optional "idioma": missing -> "es"; only "es" or "en" are accepted."""
+    if valor is None:
+        return "es"
+    if valor not in IDIOMAS:
+        raise BadRequest(f"'idioma' debe ser 'es' o 'en' (recibido: {json.dumps(valor, ensure_ascii=False)})")
+    return valor
 
 
 def crear_documento(event):
     body = _parse_body(event)
+    idioma = idioma_param(body.get("idioma"))  # validated first: a bad value must not cost an S3 upload or a Nova call
     img, fmt = _decode_image(body.get("imagen_base64"))
     session_id = str(body.get("session_id") or uuid.uuid4())
     doc_id = str(uuid.uuid4())
     s3_key = f"documentos/{session_id}/{doc_id}.{fmt}"
 
     s3.put_object(Bucket=BUCKET, Key=s3_key, Body=img, ContentType=f"image/{fmt}")
-    analisis = _analyze_with_nova(img, fmt)
+    analisis = _analyze_with_nova(img, fmt, idioma)
 
     item = {
         "session_id": session_id,
@@ -700,26 +843,30 @@ def limpiar_texto(texto):
 
 def _cierre_audio(doc):
     """First sentence of 'aviso' as a short reminder, plus the alarm signs, which are always read."""
-    aviso = str(doc.get("aviso") or AVISO_POR_DEFECTO.get(doc.get("categoria"), AVISO_POR_DEFECTO["otro"]))
-    aviso, _, alarma = aviso.partition(ENCABEZADO_ALARMA)
-    aviso = aviso.strip() or AVISO_POR_DEFECTO.get(doc.get("categoria"), AVISO_POR_DEFECTO["otro"])
+    t = TEXTOS[doc.get("idioma", "es")]
+    por_defecto = t["aviso"].get(doc.get("categoria"), t["aviso"]["otro"])
+    aviso = str(doc.get("aviso") or por_defecto)
+    aviso, _, alarma = aviso.partition(t["encabezado_alarma"])
+    aviso = aviso.strip() or por_defecto
     primera = re.split(r"(?<=[.!?])\s", aviso, maxsplit=1)[0]
     if len(primera) > MAX_CIERRE_AUDIO:
         primera = primera[:MAX_CIERRE_AUDIO].rsplit(" ", 1)[0] + "."
-    # The model often starts the warning with "Recuerda"/"Recuerde" already; avoid "Recuerda: Recuerde ...".
-    cierre = primera if _sin_acentos(primera).startswith("recuerd") else f"Recuerda: {primera}"
+    # The warning may already start with "Recuerda"/"Remember"; avoid "Recuerda: Recuerde ...".
+    ya_recuerda = _sin_acentos(primera).startswith(("recuerd", "remember"))
+    cierre = primera if ya_recuerda else f"{t['recuerda']} {primera}"
     alarma = alarma.strip()
     if alarma:
         if len(alarma) > MAX_ALARMA_AUDIO:
             alarma = alarma[:MAX_ALARMA_AUDIO].rsplit(" ", 1)[0] + "."
-        cierre = f"{cierre} {ENCABEZADO_ALARMA} {alarma}"
+        cierre = f"{cierre} {t['encabezado_alarma']} {alarma}"
     return cierre
 
 
 def _texto_documento(doc):
     doc = compat_documento(dict(doc))
+    etiqueta = TEXTOS[doc["idioma"]]["paso"]
     partes = [doc.get("resumen", "")]
-    partes += [f"Paso {n}: {p}" for n, p in enumerate(doc.get("pasos", []), start=1)]
+    partes += [f"{etiqueta.format(n=n)} {p}" for n, p in enumerate(doc.get("pasos", []), start=1)]
     partes.append(_cierre_audio(doc))
     # Make sure every part ends with a pause so Polly does not run sentences together.
     return " ".join(p if p.rstrip().endswith((".", "!", "?", ":")) else f"{p}." for p in partes if p.strip())
@@ -733,6 +880,7 @@ def _s3_existe(key):
 def generar_audio(event):
     body = _parse_body(event)
     reutilizado = False
+    idioma = "es"
 
     if body.get("doc_id") or body.get("session_id"):
         session_id, doc_id = str(body.get("session_id") or ""), str(body.get("doc_id") or "")
@@ -745,8 +893,11 @@ def generar_audio(event):
             doc = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
             if doc is None:
                 return _response(404, {"error": "Documento no encontrado"})
+            doc = compat_documento(doc)
+            idioma = doc["idioma"]  # the voice follows the document's language
             texto = limpiar_texto(_texto_documento(doc))
     elif "texto" in body:
+        idioma = idioma_param(body.get("idioma"))
         texto = limpiar_texto(body["texto"])
         s3_key = f"audio/textos/{uuid.uuid4()}.mp3"
     else:
@@ -758,7 +909,7 @@ def generar_audio(event):
         if len(texto) > MAX_AUDIO_CHARS:
             raise BadRequest(f"Texto demasiado largo ({len(texto)} caracteres, max {MAX_AUDIO_CHARS})")
         resp = polly.synthesize_speech(
-            Text=texto, VoiceId=POLLY_VOICE, Engine="standard", OutputFormat="mp3", TextType="text"
+            Text=texto, VoiceId=POLLY_VOICES[idioma], Engine="standard", OutputFormat="mp3", TextType="text"
         )
         with resp["AudioStream"] as stream:
             s3.put_object(Bucket=BUCKET, Key=s3_key, Body=stream.read(), ContentType="audio/mpeg")

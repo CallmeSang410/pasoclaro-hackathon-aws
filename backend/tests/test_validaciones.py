@@ -461,10 +461,11 @@ class TestPagoRecibo(unittest.TestCase):
 class TestCompatDocumento(unittest.TestCase):
     def test_documento_viejo(self):
         d = compat_documento({"doc_id": "1", "aviso_medico": "a"})
-        self.assertEqual(d, {"doc_id": "1", "aviso": "a", "categoria": "salud", "requiere_verificacion": False})
+        self.assertEqual(d, {"doc_id": "1", "aviso": "a", "categoria": "salud", "requiere_verificacion": False,
+                             "idioma": "es"})
 
     def test_documento_nuevo_no_cambia(self):
-        nuevo = {"aviso": "a", "categoria": "tramite", "requiere_verificacion": True}
+        nuevo = {"aviso": "a", "categoria": "tramite", "requiere_verificacion": True, "idioma": "en"}
         self.assertEqual(compat_documento(dict(nuevo)), nuevo)
 
 

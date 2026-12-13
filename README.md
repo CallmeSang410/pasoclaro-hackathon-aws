@@ -10,7 +10,8 @@ encontrar ese dato. Se toma una foto del documento y la app devuelve un resumen 
 y un aviso, y lo puede leer en voz alta.
 
 PasoClaro usa el país, la moneda y los nombres de instituciones que aparecen en cada documento, sin asumir ningún país
-si el documento no lo dice, y responde en español neutro (tuteo, sin voseo ni modismos). El equipo es de Nicaragua, por
+si el documento no lo dice, y responde en español neutro (tuteo, sin voseo ni modismos) o, si se pide, en inglés
+(`"idioma": "en"`), aunque el documento esté en español. El equipo es de Nicaragua, por
 eso algunos documentos de prueba de este README son nicaragüenses (córdobas `C$`, INSS, NIS del recibo de luz).
 
 ## Backend
@@ -24,7 +25,7 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 | Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
 | Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, on-demand) |
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen) |
-| Voz | Polly, engine `standard`, voz `Lupe` (mp3 en S3 bajo `audio/`) |
+| Voz | Polly, engine `standard`: voz `Lupe` en español y `Joanna` en inglés (mp3 en S3 bajo `audio/`) |
 
 Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON → el código
 aplica las reglas que el modelo no cumple siempre → se guarda en DynamoDB → se responde al cliente.
@@ -59,6 +60,11 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
   límite de pago). Si no pagas, te pueden cortar el servicio a partir del 22/12/2026 (fecha de corte)." Si falta un
   dato, esa parte se omite. Los pasos de Nova que solo repiten el pago (mismo monto, o mismo día y año aunque el mes
   esté en letras) se quitan; el aviso de un dato dudoso va después del pago.
+- **Idioma:** todos los textos fijos que añade el código (avisos, "⚠️ No se lee bien:" / "⚠️ Hard to read:", la frase
+  de privacidad, el paso de pago, las señales de alarma, "Campo 'X'", "Paso N" en el audio) tienen versión en español
+  y en inglés (`TEXTOS` en `app.py`). Las frecuencias en inglés se escriben "N times a day (every X hours)" ("once a day
+  (every 24 hours)" para 24 horas). Lo que se copia del documento no se traduce: nombres de campos, montos, fechas e
+  instituciones.
 - Categoría válida (`salud`, `tramite`, `formulario` u `otro`) y máximo 8 pasos (10 en formularios).
 
 Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
@@ -73,11 +79,15 @@ Request (`Content-Type: application/json`, imagen JPEG/PNG/WEBP/GIF de hasta 4 M
 ```json
 {
   "session_id": "sesion-prueba",
-  "imagen_base64": "/9j/4AAQSkZJRgABAQ..."
+  "imagen_base64": "/9j/4AAQSkZJRgABAQ...",
+  "idioma": "es"
 }
 ```
 
 - `session_id` es opcional; si no se manda, se genera uno y viene en la respuesta.
+- `idioma` es opcional: `"es"` (por defecto) o `"en"`. Con `"en"` todos los textos de la respuesta salen en inglés
+  aunque el documento esté en español. Cualquier otro valor (incluidos `""` y `"EN"`) devuelve `400`:
+  `{"error": "'idioma' debe ser 'es' o 'en' (recibido: \"fr\")"}`, sin subir la foto ni llamar a Nova.
 - `imagen_base64` también acepta el formato data URL (`data:image/jpeg;base64,...`).
 
 Response `201`:
@@ -90,6 +100,7 @@ Response `201`:
 | `pasos` | hasta 8 acciones (10 en formularios, un campo por paso); las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
 | `aviso` | texto fijo por categoría (salud: no sustituye la consulta médica; trámite: confirmar requisitos, montos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario.") + señales de alarma del documento, si las hay |
 | `requiere_verificacion` | `true` si algo no se leyó con seguridad |
+| `idioma` | `"es"` o `"en"`; se guarda en DynamoDB y lo devuelven todas las rutas (los documentos viejos sin idioma salen como `"es"`) |
 
 Trámite (recibo de luz ficticio de Managua, Nicaragua; por eso el monto en córdobas `C$`):
 
@@ -172,6 +183,29 @@ Formulario web (captura de pantalla de un portal ficticio con 13 campos):
 }
 ```
 
+La misma receta impresa con `"idioma": "en"`:
+
+```json
+{
+  "categoria": "salud",
+  "tipo_documento": "Medical prescription",
+  "resumen": "This is a medical prescription for Maria Gonzalez, aged 67, with systemic arterial hypertension and uncontrolled DM2. She should take Losartan 50 mg tablet once a day (every 24 hours) in the morning, Metformin 850 mg tablet 2 times a day (every 12 hours) with meals, and Paracetamol 500 mg tablet 3 times a day (every 8 hours) in case of pain for up to 3 days. She should also follow a low-salt and low-sugar diet, walk for 30 minutes daily, and monitor her blood pressure at home. She needs to have lab tests and a follow-up appointment in one month.",
+  "pasos": [
+    "Take Losartan 50 mg tablet once a day (every 24 hours) in the morning.",
+    "Take Metformin 850 mg tablet 2 times a day (every 12 hours) with meals.",
+    "Take Paracetamol 500 mg tablet 3 times a day (every 8 hours) in case of pain for up to 3 days.",
+    "Follow a low-salt and low-sugar diet.",
+    "Walk for 30 minutes daily.",
+    "Monitor your blood pressure at home.",
+    "Have lab tests: glucose, HbA1c, lipid profile.",
+    "Attend a follow-up appointment in one month with results."
+  ],
+  "aviso": "This information does not replace a consultation with a health professional. Warning signs, seek medical care right away if: chest pain or blood pressure > 180/110.",
+  "requiere_verificacion": false,
+  "idioma": "en"
+}
+```
+
 Imagen que no es un documento: `"categoria": "otro"`, `"pasos": []` y el motivo en `resumen`.
 
 Errores (todas las rutas): `400` con `{"error": "..."}` si falta la imagen, no es base64 o el formato no es válido; `500` si falla
@@ -227,7 +261,8 @@ existe (`"Indices fuera de rango [8, 99]: el documento tiene 8 pasos (0 a 7)"`);
 
 ### `POST /audio`
 
-Genera un mp3 con Amazon Polly (engine `standard`, voz `Lupe`) y devuelve una URL prefirmada válida 1 hora.
+Genera un mp3 con Amazon Polly (engine `standard`; voz `Lupe` para `"es"`, `Joanna` para `"en"`) y devuelve una URL
+prefirmada válida 1 hora.
 Acepta uno de estos dos bodies:
 
 ```json
@@ -236,11 +271,16 @@ Acepta uno de estos dos bodies:
 ```json
 { "texto": "Recuerda tomar tu pastilla a las 8." }
 ```
+```json
+{ "texto": "Remember to take your pill at 8.", "idioma": "en" }
+```
 
-- **Documento:** lee el resumen y luego "Paso 1: ...", "Paso 2: ...", y termina con la primera frase de `aviso`
+- **Documento:** usa la voz del idioma del documento. Lee el resumen y luego "Paso 1: ..." ("Step 1: ..." en inglés),
+  y termina con la primera frase de `aviso`
   (como máximo 200 caracteres) y, si las hay, las señales de alarma completas. Se guarda en
   `audio/{session_id}/{doc_id}.mp3`; si ya existe, se reutiliza sin volver a llamar a Polly.
-- **Texto libre:** se guarda en `audio/textos/{uuid}.mp3`.
+- **Texto libre:** acepta `idioma` (`"es"` por defecto o `"en"`; otro valor da `400`) y se guarda en
+  `audio/textos/{uuid}.mp3`.
 - En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly (el "⚠️" no se lee).
 
 Response `200`:
@@ -272,6 +312,7 @@ arreglo `ROUTES` de `deploy.sh`.
 
 ```bash
 cd backend
-./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 66 pruebas unitarias (requiere boto3)
+./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion      # prueba end-to-end contra el API (español)
+./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion en   # lo mismo con "idioma": "en"
+python3 -m unittest discover -s tests                            # 82 pruebas unitarias (requiere boto3)
 ```
