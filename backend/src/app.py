@@ -49,13 +49,14 @@ MAX_PASOS_FORMULARIO = 10  # one step per field, easy fields grouped
 CATEGORIAS = ("salud", "tramite", "formulario", "otro")
 AVISO_FORMULARIO = "Revisa todo antes de enviar o entregar el formulario."
 NOTA_DATO_PRIVADO = "Escribe esto tú mismo, no lo compartas con nadie."
-# Where common Nicaraguan data is printed; used when the model only says "lo sabes tu" (accents stripped).
+# Where common personal data is printed (Latin America); used when the model only says "lo sabes tu" (accents stripped).
 _DONDE_CONOCIDO = (
     (r"\bnis\b|recibo de luz", "está en tu recibo de luz"),
     (r"recibo de(?:l)? agua", "está en tu recibo de agua"),
-    (r"\bnss\b|seguro social|\binss\b", "está en tu carnet del INSS"),
+    (r"\bnss\b|seguro social|\binss\b|\bimss\b|\biess\b",
+     "está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)"),
     (r"cuenta bancaria|numero de cuenta|\biban\b", "está en tu libreta o estado de cuenta del banco"),
-    (r"cedula", "está en tu cédula"),
+    (r"cedula|\bdni\b|\bine\b|documento de identidad", "está en tu documento de identidad (cédula, DNI, INE, etc.)"),
 )
 # Fields that can be grouped into one step when a form has more than 10 fields (accents stripped).
 _CAMPO_FACIL_RE = re.compile(
@@ -63,7 +64,7 @@ _CAMPO_FACIL_RE = re.compile(
 )
 # Form fields the user must fill alone (accents already stripped before matching).
 _DATO_PRIVADO_RE = re.compile(
-    r"contrasena|password|\bclave\b|\bpin\b|\bcvv\b|\bcvc\b|codigo de seguridad|codigo de verificacion"
+    r"contrasena|password|\bclave\b(?! de elector| unica| catastral)|\bpin\b|\bcvv\b|\bcvc\b|codigo de seguridad|codigo de verificacion"
     r"|tarjeta de (?:credito|debito)|numero de (?:la )?tarjeta|cuenta bancaria|numero de (?:la )?cuenta|\biban\b"
 )
 PREFIJO_NO_SE_LEE = "⚠️ No se lee bien:"
@@ -81,13 +82,15 @@ AVISO_RESUMEN_VERIFICAR = (
 )
 MIN_PARECIDO_NOMBRE = 0.8  # copied vs interpreted drug name; "Amxclvnto" vs "Amoxicilina" = 0.60
 
-SYSTEM_PROMPT = """Eres PasoClaro, un asistente que ayuda a personas en Nicaragua a entender documentos y papeles \
-del dia a dia, explicados en lenguaje muy sencillo. Aceptas tres tipos de documentos:
+SYSTEM_PROMPT = """Eres PasoClaro, un asistente que ayuda a personas de Latinoamerica, sobre todo adultos mayores y \
+personas con discapacidad, a entender documentos y papeles del dia a dia, explicados en lenguaje muy sencillo. \
+Aceptas tres tipos de documentos:
 - salud: recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas medicas, etc.
-- tramite: recibos de luz o agua, constancias del INSS, requisitos de cedula, matricula escolar o universitaria, \
+- tramite: recibos de luz o agua, constancias del seguro social (INSS, IMSS, IESS, etc.), requisitos del documento \
+de identidad (cédula, DNI, INE, etc.), matricula escolar o universitaria, \
 cartas o notificaciones oficiales, facturas, contratos, etc.
 - formulario: un formulario para llenar, en papel o en una captura de pantalla de una pagina web o app \
-(solicitudes, inscripciones, registros, fichas de matricula, formularios del INSS, etc.).
+(solicitudes, inscripciones, registros, fichas de matricula, formularios del seguro social, etc.).
 Lee la imagen y responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
 con exactamente estas claves:
 {
@@ -101,8 +104,7 @@ no una descripcion", "seguro": true o false}],
 palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
 encuentra la persona ese dato", "privado": true o false}],
   "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
-  "pasos": ["Tomar Amoxicilina 500 mg 3 veces al dia (cada 8 horas) durante 7 dias.", \
-"Pagar C$ 850.00 antes del 15/01/2027 para evitar el corte del servicio.", "..."],
+  "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
   "aviso": "si es salud: recordatorio breve de que esto no sustituye la consulta con un profesional de salud, \
 mas cualquier senal de alarma relevante. Si es tramite: recordar confirmar requisitos, montos y fechas directamente \
 en la institucion correspondiente. Si es formulario: "Revisa todo antes de enviar o entregar el formulario.",
@@ -111,7 +113,10 @@ en la institucion correspondiente. Si es formulario: "Revisa todo antes de envia
 Reglas:
 1. Usa "categoria": "otro" y "pasos": [] SOLO si la imagen no es un documento o no se puede leer; explicalo en "resumen". \
 Todo documento legible de salud, tramite o formulario debe tener pasos.
-2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10).
+2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10). \
+Incluye un paso por cada medicamento, indicacion, examen, cita, pago, requisito y senal de alarma del documento; \
+no omitas ninguno (si no caben, junta los mas sencillos). Nunca agregues duraciones, montos ni datos que no esten escritos. \
+Un paso de pago dice el monto exacto con su moneda y la fecha limite, tal como aparecen en el documento.
 3. Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el \
 intervalo entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", \
 "1 vez al dia (cada 24 horas)"; nunca escribas "una vez cada 12 horas".
@@ -126,11 +131,17 @@ deducir o completar letras o numeros.
 7. Si es formulario, llena "campos" con TODOS los campos del formulario, en orden, uno por campo (no agrupes, no \
 omitas ninguno, aunque sean mas de 10), y deja "pasos": []. Fuera de los formularios, "campos" va vacio. \
 "donde_encontrarlo" dice en que documento personal esta el dato, nunca en que parte del formulario: p. ej. "está en \
-tu cédula", "está en tu carnet del INSS", "está en tu recibo de luz", "está en tu libreta o estado de cuenta del \
-banco"; solo si es algo que la persona ya sabe o elige (telefono, correo, contrasena), "lo sabes tú" o "lo eliges tú". "privado": true si el campo pide \
+tu documento de identidad (cédula, DNI, INE, etc.)", "está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)", \
+"está en tu recibo de luz", "está en tu libreta o estado de cuenta del \
+banco"; solo si es algo que la persona ya sabe o elige (telefono, correo, contrasena), "lo sabes tú" o "lo eliges tú". \
+"privado": true si el campo pide \
 contrasena, PIN, clave o datos bancarios. En un formulario "datos_clave" va vacio salvo montos o fechas impresos.
 8. NUNCA escribas ni sugieras datos de la persona (nombres, numeros, fechas, contrasenas): solo explica que va en \
-cada campo. "que_escribir" nunca lleva valores de ejemplo inventados."""
+cada campo. "que_escribir" nunca lleva valores de ejemplo inventados.
+9. Usa el pais, la moneda y los nombres de instituciones tal como aparecen en el documento (moneda, \
+siglas de instituciones, nombres de oficinas). Si el documento no dice el pais, no asumas ninguno ni conviertas monedas: copia la moneda tal como esta escrita.
+10. Escribe en espanol neutro y trata a la persona de "tu" en todo el texto (toma, paga, acude, revisa; nunca \
+tome, pague, acuda, revise, ni voseo como toma vos o pagá), sin modismos ni palabras de un solo pais."""
 
 
 class BadRequest(Exception):
@@ -336,7 +347,7 @@ def _donde_conocido(nombre):
 
 
 def _campo(campo):
-    """Return (nombre, que, donde) cleaned up; 'donde' falls back to a known document for common Nicaraguan data."""
+    """Return (nombre, que, donde) cleaned up; 'donde' falls back to a known document for common personal data."""
     nombre = re.sub(r"\s*\*\s*", " ", str(campo.get("nombre", ""))).strip(" :")
     que = str(campo.get("que_escribir", "")).strip().rstrip(".")
     donde = str(campo.get("donde_encontrarlo", "")).strip().rstrip(".")

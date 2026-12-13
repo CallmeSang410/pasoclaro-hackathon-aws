@@ -1,12 +1,17 @@
 # pasoclaro-hackathon-aws
 PasoClaro - Hackathon AWS desde cero (Código Facilito), Reto 3 Impacto Social
 
-PasoClaro ayuda a personas en Nicaragua a entender sus documentos y papeles del día a día: documentos de salud
-(recetas, órdenes de laboratorio, indicaciones de alta) y trámites (recibos de luz o agua, constancias del INSS,
-requisitos de cédula, matrícula universitaria, cartas o notificaciones oficiales). También explica **formularios**, en
+PasoClaro ayuda a adultos mayores y personas con discapacidad en Latinoamérica a entender sus documentos y papeles del
+día a día: documentos de salud (recetas, órdenes de laboratorio, indicaciones de alta) y trámites (recibos de luz o
+agua, constancias del seguro social (INSS, IMSS, IESS, etc.), requisitos del documento de identidad (cédula, DNI, INE,
+etc.), matrícula universitaria, cartas o notificaciones oficiales). También explica **formularios**, en
 papel o en pantalla (una foto del papel o una captura de una página web o app): qué escribir en cada campo y dónde
 encontrar ese dato. Se toma una foto del documento y la app devuelve un resumen en lenguaje simple, los pasos a seguir
 y un aviso, y lo puede leer en voz alta.
+
+PasoClaro usa el país, la moneda y los nombres de instituciones que aparecen en cada documento, sin asumir ningún país
+si el documento no lo dice, y responde en español neutro (tuteo, sin voseo ni modismos). El equipo es de Nicaragua, por
+eso algunos documentos de prueba de este README son nicaragüenses (córdobas `C$`, INSS, NIS del recibo de luz).
 
 ## Backend
 
@@ -38,9 +43,11 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
   - Hasta 10 pasos. Si hay más campos, los fáciles (nombre, apellidos, dirección, teléfono, correo, fecha de
     nacimiento) se agrupan en un paso; lo que aún no cabe se junta en el último paso, nunca se descarta.
   - Contraseña, PIN, clave o datos bancarios: el paso termina con "Escribe esto tú mismo, no lo compartas con nadie."
-    y esos campos nunca se agrupan ni se recortan.
+    y esos campos nunca se agrupan ni se recortan. Las "claves" que son identificadores (clave de elector, Clave Única
+    o CURP, clave catastral) no cuentan como secretas.
   - Si Nova solo dice "lo sabes tú" o habla de "la parte del formulario", el código usa el documento conocido donde
-    está el dato: cédula, carnet del INSS (NSS), recibo de luz (NIS), recibo de agua, libreta o estado de cuenta del banco.
+    está el dato: documento de identidad (cédula, DNI, INE), carnet del seguro social (INSS, IMSS, IESS), recibo de luz
+    (NIS), recibo de agua, libreta o estado de cuenta del banco.
   - `aviso` fijo: "Revisa todo antes de enviar o entregar el formulario." Nova nunca sugiere datos de la persona.
 - Categoría válida (`salud`, `tramite`, `formulario` u `otro`), máximo 8 pasos (10 en formularios) y un `aviso` por
   defecto según la categoría.
@@ -75,24 +82,24 @@ Response `201`:
 | `aviso` | salud: no sustituye la consulta médica; trámite: confirmar requisitos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario." |
 | `requiere_verificacion` | `true` si algo no se leyó con seguridad |
 
-Trámite (recibo de luz inventado):
+Trámite (recibo de luz ficticio de Managua, Nicaragua; por eso el monto en córdobas `C$`):
 
 ```json
 {
-  "session_id": "sesion-alcance",
-  "doc_id": "775329f5-6a28-4244-a476-7a0f8eaf901c",
-  "s3_key": "documentos/sesion-alcance/775329f5-6a28-4244-a476-7a0f8eaf901c.jpeg",
+  "session_id": "sesion-latam",
+  "doc_id": "a0fc1e5b-6034-49e0-a00f-eff9c0a05e88",
+  "s3_key": "documentos/sesion-latam/a0fc1e5b-6034-49e0-a00f-eff9c0a05e88.jpeg",
   "categoria": "tramite",
   "tipo_documento": "Recibo de energia electrica",
-  "resumen": "Este recibo muestra que debe pagar C$ 850.00 antes del 15/12/2026 para evitar el corte del servicio electrico...",
+  "resumen": "Este es tu recibo de energia electrica para el periodo de noviembre 2026. Debes pagar C$ 850.00 antes del 15 de diciembre 2026. Si no pagas, tu servicio se cortara el 22 de diciembre 2026.",
   "pasos": [
-    "Pague C$ 850.00 antes del 15/12/2026 para evitar el corte del servicio electrico.",
-    "Puede pagar en sucursales, agentes autorizados o banco en linea."
+    "Paga C$ 850.00 antes del 15/12/2026 para evitar que se corte el servicio el 22/12/2026.",
+    "Puedes pagar en sucursales, agentes autorizados o banco en linea."
   ],
-  "aviso": "Recuerde confirmar los montos y fechas directamente en la institucion correspondiente.",
+  "aviso": "Recuerda confirmar los montos y fechas directamente en la institucion correspondiente.",
   "requiere_verificacion": false,
   "pasos_completados": [],
-  "creado_en": "2026-12-13T06:54:42.783665+00:00"
+  "creado_en": "2026-12-13T07:18:47.985263+00:00"
 }
 ```
 
@@ -118,15 +125,15 @@ Formulario web (captura de pantalla de un portal ficticio con 13 campos):
 {
   "categoria": "formulario",
   "tipo_documento": "Solicitud de registro de usuario",
-  "resumen": "Este es un formulario para registrarte y solicitar un subsidio. Debes llenar todos los campos con tu información personal y financiera.",
+  "resumen": "Este es un formulario para registrarte como usuario en un sitio web. Debes completar todos los campos obligatorios con tu información personal y financiera.",
   "pasos": [
-    "Campos 'Nombres', 'Apellidos', 'Fecha de nacimiento', 'Dirección domiciliar', 'Teléfono celular' y 'Correo electrónico': escribe tu nombre, tu apellido, tu fecha de nacimiento, tu dirección de casa, tu número de celular y tu correo electrónico; lo sabes tú.",
-    "Campo 'Número de cédula': escribe tu número de cédula, está en tu cédula.",
-    "Campo 'Número de seguro social (NSS)': escribe tu número de seguro social, está en tu carnet del INSS.",
-    "Campo 'NIS (número de su recibo de luz)': escribe tu número NIS, está en tu recibo de luz.",
+    "Campos 'Nombres', 'Apellidos', 'Fecha de nacimiento', 'Dirección domiciliaria', 'Teléfono celular' y 'Correo electrónico': escribe tu nombre, tu apellido, tu fecha de nacimiento en formato dd/mm/aaaa, tu dirección de residencia, tu número de teléfono celular y tu correo electrónico; lo sabes tú.",
+    "Campo 'Número de cédula': escribe tu número de cédula, está en tu documento de identidad (cédula, DNI, INE, etc.).",
+    "Campo 'Número de seguro social (NSS)': escribe tu número de seguro social, está en tu carnet del seguro social (INSS, IMSS, IESS, etc.).",
+    "Campo 'NIS (número de su recibo de luz)': escribe tu número de recibo de luz, está en tu recibo de luz.",
     "Campo 'Número de cuenta bancaria para depósito': escribe tu número de cuenta bancaria, está en tu libreta o estado de cuenta del banco. Escribe esto tú mismo, no lo compartas con nadie.",
-    "Campo 'Contraseña': escribe tu contraseña, lo eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
-    "Campo 'PIN de 4 dígitos': escribe tu PIN de 4 dígitos, lo eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
+    "Campo 'Contraseña': escribe tu contraseña, lo sabes tú. Escribe esto tú mismo, no lo compartas con nadie.",
+    "Campo 'PIN de 4 dígitos': escribe tu PIN de 4 dígitos, lo sabes tú. Escribe esto tú mismo, no lo compartas con nadie.",
     "Campo 'Acepto los términos y condiciones': marca la casilla si aceptas los términos y condiciones."
   ],
   "aviso": "Revisa todo antes de enviar o entregar el formulario.",
@@ -235,5 +242,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 47 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 49 pruebas unitarias (requiere boto3)
 ```

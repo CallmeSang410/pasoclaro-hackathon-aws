@@ -262,7 +262,7 @@ class TestFormulario(unittest.TestCase):
         self.assertEqual(r["pasos"], [
             "Campo 'NSS': escribe tu número de seguro social, está en tu carnet del INSS.",
             # Useless "donde" ("tercera parte del formulario") replaced by the known document.
-            "Campo 'Número de cédula': escribe el número de tu cédula, está en tu cédula.",
+            "Campo 'Número de cédula': escribe el número de tu cédula, está en tu documento de identidad (cédula, DNI, INE, etc.).",
             "Campo 'Clave': inventa una clave, la eliges tú. Escribe esto tú mismo, no lo compartas con nadie.",
         ])
 
@@ -285,11 +285,28 @@ class TestFormulario(unittest.TestCase):
         self.assertEqual([p.split("'")[1] for p in privados],
                          ["Número de cuenta bancaria para depósito", "Contraseña", "PIN de 4 dígitos"])
         # Real case: the model said "lo sabes tu" for data printed on known documents.
-        self.assertEqual(pasos[1], "Campo 'Número de cédula': escribe número de cédula, está en tu cédula.")
-        self.assertIn("está en tu carnet del INSS", pasos[2])
+        self.assertEqual(pasos[1], "Campo 'Número de cédula': escribe número de cédula, está en tu documento de identidad (cédula, DNI, INE, etc.).")
+        self.assertIn("está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)", pasos[2])
         self.assertIn("está en tu recibo de luz", pasos[3])
         self.assertIn("está en tu libreta o estado de cuenta del banco", pasos[4])
         self.assertIn("'Contraseña': escribe contraseña, lo sabes tú.", pasos[5])  # no known document: kept
+
+    def test_donde_conocido_en_otros_paises(self):
+        campos = [{"nombre": n, "que_escribir": "escribe el dato", "donde_encontrarlo": "lo sabes tú"}
+                  for n in ("DNI", "Clave de elector (INE)", "Número de afiliación IMSS", "Afiliado IESS")]
+        pasos = self._form([], campos=campos)["pasos"]
+        self.assertTrue(pasos[0].endswith("está en tu documento de identidad (cédula, DNI, INE, etc.)."))
+        self.assertTrue(pasos[1].endswith("está en tu documento de identidad (cédula, DNI, INE, etc.)."))
+        self.assertTrue(pasos[2].endswith("está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)."))
+        self.assertTrue(pasos[3].endswith("está en tu carnet del seguro social (INSS, IMSS, IESS, etc.)."))
+
+    def test_clave_que_no_es_secreta(self):
+        # "Clave de elector" (Mexico), "Clave Unica" (CURP) and "clave catastral" are IDs, not passwords.
+        for nombre in ("Clave de elector", "Clave Única de Registro de Población", "Clave catastral"):
+            paso = self._form([], campos=[{"nombre": nombre, "que_escribir": "escribe el dato"}])["pasos"][0]
+            self.assertNotIn("no lo compartas", paso, nombre)
+        paso = self._form([], campos=[{"nombre": "Clave de acceso", "que_escribir": "elige una clave"}])["pasos"][0]
+        self.assertIn("no lo compartas", paso)
 
     def test_donde_concreto_del_modelo_no_se_reemplaza(self):
         pasos = self._form([], campos=[{"nombre": "NSS", "que_escribir": "escribe tu NSS",
