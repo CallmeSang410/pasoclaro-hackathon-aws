@@ -54,6 +54,11 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
   documento menciona señales de alarma, **siempre** termina con "Señales de alarma, busca atención médica de inmediato
   si: …". Nova las devuelve en un campo interno `senales_alarma`; si lo deja vacío, el código las saca de los pasos que
   hablan de urgencias o emergencias. Así no se pierden aunque no quepan en los 8 pasos, y el audio siempre las lee.
+- **Recibos y cobros:** Nova devuelve el campo interno `pago` (monto con su moneda, fecha límite y fecha de corte,
+  copiados tal cual) y el código arma siempre el **primer paso**: "Paga C$ 850.00 a más tardar el 15/12/2026 (fecha
+  límite de pago). Si no pagas, te pueden cortar el servicio a partir del 22/12/2026 (fecha de corte)." Si falta un
+  dato, esa parte se omite. Los pasos de Nova que solo repiten el pago (mismo monto, o mismo día y año aunque el mes
+  esté en letras) se quitan; el aviso de un dato dudoso va después del pago.
 - Categoría válida (`salud`, `tramite`, `formulario` u `otro`) y máximo 8 pasos (10 en formularios).
 
 Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
@@ -90,21 +95,19 @@ Trámite (recibo de luz ficticio de Managua, Nicaragua; por eso el monto en cór
 
 ```json
 {
-  "session_id": "sesion-alarma",
-  "doc_id": "68d68826-e7e5-492d-9c8f-243177242f06",
-  "s3_key": "documentos/sesion-alarma/68d68826-e7e5-492d-9c8f-243177242f06.jpeg",
+  "session_id": "sesion-pago",
+  "doc_id": "a9da51aa-ab12-4956-be05-84e24fa9381d",
+  "s3_key": "documentos/sesion-pago/a9da51aa-ab12-4956-be05-84e24fa9381d.jpeg",
   "categoria": "tramite",
   "tipo_documento": "Recibo de energia electrica",
-  "resumen": "Este es un recibo de energia electrica para el cliente Jose Antonio Martinez. El recibo muestra el consumo de electricidad, los cargos asociados y el monto total a pagar. La fecha limite de pago es el 15 de diciembre de 2026 y el corte por falta de pago es el 22 de diciembre de 2026.",
+  "resumen": "Este es un recibo de energía eléctrica emitido por Distribuidora Electrica del Pacifico para el cliente Jose Antonio Martinez. El recibo detalla el consumo de energía para el periodo del 01/11/2026 al 30/11/2026, el cargo por energía, el alumbrado público, el IVA, y el total a pagar. La fecha límite de pago es el 15/12/2026, y si no se paga a tiempo, el servicio se cortará el 22/12/2026.",
   "pasos": [
-    "Verifica el consumo de electricidad y los cargos detallados en el recibo.",
-    "Paga el monto total de C$ 850.00 antes del 15 de diciembre de 2026.",
-    "En caso de no pagar a tiempo, el servicio sera cortado el 22 de diciembre de 2026."
+    "Paga C$ 850.00 a más tardar el 15/12/2026 (fecha límite de pago). Si no pagas, te pueden cortar el servicio a partir del 22/12/2026 (fecha de corte)."
   ],
   "aviso": "Confirma los requisitos, montos y fechas directamente en la institución correspondiente.",
   "requiere_verificacion": false,
   "pasos_completados": [],
-  "creado_en": "2026-12-13T07:28:49.880718+00:00"
+  "creado_en": "2026-12-13T07:36:28.464991+00:00"
 }
 ```
 
@@ -270,5 +273,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 57 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 66 pruebas unitarias (requiere boto3)
 ```

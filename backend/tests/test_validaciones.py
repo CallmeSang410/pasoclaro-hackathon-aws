@@ -386,6 +386,78 @@ class TestSenalesAlarma(unittest.TestCase):
         self.assertEqual(_texto_documento(doc), f"Receta. Paso 1: Tomar agua. Recuerda: {SALUD} {ALARMA} dolor de pecho.")
 
 
+PAGO = {"monto": "C$ 850.00", "fecha_limite": "15/12/2026", "fecha_corte": "22/12/2026"}
+PASO_PAGO = ("Paga C$ 850.00 a más tardar el 15/12/2026 (fecha límite de pago). "
+             "Si no pagas, te pueden cortar el servicio a partir del 22/12/2026 (fecha de corte).")
+
+
+class TestPagoRecibo(unittest.TestCase):
+    def test_primer_paso_es_pagar_y_no_se_repite(self):
+        # Real outputs: the model started with "Verifica el monto total" and split payment into several steps.
+        r = normalizar_analisis({"categoria": "tramite", "pago": PAGO, "pasos": [
+            "Verifica el monto total a pagar en el recibo.",
+            "Paga C$ 850.00 antes del 15/12/2026 para evitar el corte del servicio.",
+            "En caso de no pagar, tu servicio será cortado el 22/12/2026.",
+            "Guarda este recibo como prueba de pago.",
+        ]})
+        self.assertEqual(r["pasos"], [PASO_PAGO, "Verifica el monto total a pagar en el recibo.",
+                                      "Guarda este recibo como prueba de pago."])
+
+    def test_repeticion_con_otro_formato(self):
+        # Real case: "Paga 850 cordobas antes del 15 de diciembre de 2026..." was kept as a duplicate.
+        r = normalizar_analisis({"categoria": "tramite", "pago": PAGO, "pasos": [
+            "Paga 850 cordobas antes del 15 de diciembre de 2026, o tu servicio se suspendera el 22 de diciembre de 2026.",
+            "El servicio se corta el 22 de dic. de 2026.",
+            "Verifica el consumo de 182 kWh.",
+        ]})
+        self.assertEqual(r["pasos"], [PASO_PAGO, "Verifica el consumo de 182 kWh."])
+
+    def test_montos_con_separadores(self):
+        r = normalizar_analisis({"categoria": "tramite", "pago": {"monto": "$ 1,250.00"},
+                                 "pasos": ["Pagar 1.250 pesos en el banco.", "Pagar la multa de 50 pesos aparte."]})
+        self.assertEqual(r["pasos"], ["Paga $ 1,250.00.", "Pagar la multa de 50 pesos aparte."])
+
+    def test_datos_que_faltan(self):
+        self.assertEqual(
+            normalizar_analisis({"categoria": "tramite", "pago": {"monto": "S/ 120.50", "fecha_limite": None,
+                                                                   "fecha_corte": "null"}})["pasos"],
+            ["Paga S/ 120.50."],
+        )
+        self.assertEqual(
+            normalizar_analisis({"categoria": "tramite", "pago": {"monto": "Monto total", "fecha_limite": "el 3 de enero"}})
+            ["pasos"],
+            ["Paga el total del recibo a más tardar el 3 de enero (fecha límite de pago)."],
+        )
+
+    def test_sin_pago_no_cambia_nada(self):
+        pasos = ["Llevar tu documento de identidad.", "Ir a la oficina."]
+        for pago in (None, {"monto": None, "fecha_limite": None, "fecha_corte": None}, {"fecha_corte": "1/2/2027"}):
+            self.assertEqual(normalizar_analisis({"categoria": "tramite", "pago": pago, "pasos": pasos})["pasos"], pasos)
+
+    def test_solo_en_tramites(self):
+        r = normalizar_analisis({"categoria": "salud", "pago": PAGO, "pasos": ["Tomar agua."]})
+        self.assertEqual(r["pasos"], ["Tomar agua."])
+
+    def test_limite_de_8_con_el_pago_primero(self):
+        pasos = [f"Paso {i}." for i in range(8)]
+        r = normalizar_analisis({"categoria": "tramite", "pago": PAGO, "pasos": pasos})
+        self.assertEqual(r["pasos"], [PASO_PAGO] + pasos[:7])
+
+    def test_aviso_de_dato_dudoso_va_despues_del_pago(self):
+        r = normalizar_analisis({"categoria": "tramite", "pago": PAGO, "pasos": ["Ir a la oficina."],
+                                 "datos_clave": [{"tipo": "fecha", "texto_original": "1?/01/2027",
+                                                  "interpretacion": "10/01/2027", "seguro": False}]})
+        self.assertEqual(r["pasos"][0], PASO_PAGO)
+        self.assertTrue(r["pasos"][1].startswith("\u26a0\ufe0f No se lee bien:"))
+
+    def test_monto_dudoso_marca_el_paso_de_pago(self):
+        r = normalizar_analisis({"categoria": "tramite", "pago": {"monto": "C$ 850.00"}, "pasos": [],
+                                 "datos_clave": [{"tipo": "monto", "texto_original": "C$ 8?0.00",
+                                                  "interpretacion": "C$ 850.00", "seguro": False}]})
+        self.assertTrue(r["pasos"][0].startswith("\u26a0\ufe0f No se lee bien: Paga C$ 850.00."))
+        self.assertTrue(r["requiere_verificacion"])
+
+
 class TestCompatDocumento(unittest.TestCase):
     def test_documento_viejo(self):
         d = compat_documento({"doc_id": "1", "aviso_medico": "a"})

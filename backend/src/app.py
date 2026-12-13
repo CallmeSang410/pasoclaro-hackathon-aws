@@ -112,6 +112,9 @@ encuentra la persona ese dato", "privado": true o false}],
   "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
   "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
   "requiere_verificacion": true o false,
+  "pago": {"monto": "monto total a pagar copiado exactamente como aparece, con su moneda, o null", \
+"fecha_limite": "fecha limite de pago copiada exactamente como aparece, o null", \
+"fecha_corte": "fecha de corte o suspension del servicio por falta de pago copiada exactamente como aparece, o null"},
   "senales_alarma": ["cada situacion en la que el documento dice buscar ayuda medica urgente (ir a urgencias, llamar \
 al medico de inmediato), escrita con las palabras del documento y sin la accion: solo la condicion"]
 }
@@ -149,7 +152,9 @@ siglas de instituciones, nombres de oficinas). Si el documento no dice el pais, 
 tome, pague, acuda, revise, ni voseo como toma vos o pagá), sin modismos ni palabras de un solo pais.
 11. En "senales_alarma" incluye TODAS las senales de alarma o urgencia que el documento menciona, aunque tambien \
 esten en los pasos o en el aviso. Si el documento no menciona ninguna, deja []. No inventes senales que no esten \
-escritas."""
+escritas.
+12. Si es un recibo, factura o aviso de cobro, llena "pago" con los valores del documento (copiados tal cual, sin \
+calcular ni convertir). Si el documento no es un cobro, o un dato no aparece, usa null."""
 
 
 class BadRequest(Exception):
@@ -451,19 +456,82 @@ def agregar_alarma(aviso, senales):
     return f"{aviso.rstrip()} {ENCABEZADO_ALARMA} {'; '.join(senales)}.".strip()
 
 
+def _valor_pago(valor):
+    """A payment value is usable only if it has digits (the model sometimes writes a label or "no indica")."""
+    valor = str(valor or "").strip().rstrip(".")
+    valor = re.sub(r"^(?:el|del)\s+", "", valor, flags=re.IGNORECASE)
+    return valor if re.search(r"\d", valor) else ""
+
+
+def _entero(numero):
+    """ "1,250.00" / "1.250,00" / "850" -> "1250" / "1250" / "850": integer part without separators or cents."""
+    return re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}$", "", numero))
+
+
+def _menciona_monto(paso, monto):
+    clave = _entero(next(iter(re.findall(r"\d[\d.,]*", monto)), ""))
+    return bool(clave) and clave in {_entero(n) for n in re.findall(r"\d[\d.,]*", paso)}
+
+
+def _menciona_fecha(paso, fecha):
+    """Same day and year, whatever the month looks like ("15/12/2026" vs "15 de diciembre de 2026")."""
+    numeros = re.findall(r"\d+", fecha)
+    if not numeros:
+        return False
+    dia = numeros[0].lstrip("0")
+    anio = next((n for n in numeros if len(n) == 4), None)
+    del_paso = {n.lstrip("0") for n in re.findall(r"\d+", paso)}
+    return dia in del_paso and (anio is None or anio in del_paso)
+
+
+def paso_de_pago(pago):
+    """First step of a bill, built in code: amount, due date and cut-off date exactly as printed."""
+    if not isinstance(pago, dict):
+        return ""
+    monto = _valor_pago(pago.get("monto"))
+    limite = _valor_pago(pago.get("fecha_limite"))
+    corte = _valor_pago(pago.get("fecha_corte"))
+    if not monto and not limite:
+        return ""
+    paso = f"Paga {monto or 'el total del recibo'}"
+    paso += f" a más tardar el {limite} (fecha límite de pago)." if limite else "."
+    if corte:
+        paso += f" Si no pagas, te pueden cortar el servicio a partir del {corte} (fecha de corte)."
+    return paso
+
+
+def repite_pago(paso, pago):
+    """True for model steps that only repeat the payment step (same amount, due date or cut-off date)."""
+    if not isinstance(pago, dict):
+        return False
+    plano = _sin_acentos(paso)
+    if not re.search(r"\bpag|\bcort|suspen|fecha limite|vence", plano):
+        return False
+    monto = _valor_pago(pago.get("monto"))
+    fechas = [_valor_pago(pago.get(k)) for k in ("fecha_limite", "fecha_corte")]
+    return bool(monto and _menciona_monto(paso, monto)) or any(f and _menciona_fecha(paso, f) for f in fechas)
+
+
 def normalizar_analisis(data):
     """Enforce the response contract in code: the model does not always follow the format exactly."""
     categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
     if categoria not in CATEGORIAS:
         categoria = "otro"
     limite = max_pasos(categoria)
+    paso_pago = ""
     if categoria == "formulario":
         # Preferred: structured fields. Fallback: the model's own steps, merging the overflow instead of cutting it.
         fuente = pasos_de_formulario(data.get("campos"), limite) or juntar_sobrantes(
             [str(p) for p in (data.get("pasos") or []) if str(p).strip()], limite
         )
     else:
-        fuente = (data.get("pasos") or [])[:limite]
+        fuente = [str(p) for p in (data.get("pasos") or [])]
+        if categoria == "tramite":
+            # Bills: paying always comes first, with amount, due date and cut-off date.
+            paso_pago = paso_de_pago(data.get("pago"))
+            if paso_pago:
+                fuente = [paso_pago] + [p for p in fuente if not repite_pago(p, data["pago"])]
+        fuente = fuente[:limite]
     pasos = []
     for p in fuente:
         p = str(p).strip()
@@ -482,7 +550,7 @@ def normalizar_analisis(data):
     if dudosos:
         pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria)
         if sueltos and len(pasos) < limite:
-            pasos.insert(0, sueltos)
+            pasos.insert(1 if paso_pago else 0, sueltos)  # the payment step stays first
         elif sueltos:  # never drop a real step (the last one is often the alarm sign) to fit the warning
             aviso = f"{sueltos} {aviso}"
     # Alarm signs are guaranteed in 'aviso': the model sometimes drops them from the steps to fit the limit.
