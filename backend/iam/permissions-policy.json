@@ -14,6 +14,13 @@
       "Resource": "arn:aws:s3:::pasoclaro-owen-018702068663/*"
     },
     {
+      "Sid": "S3ListAudioOnly",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": "arn:aws:s3:::pasoclaro-owen-018702068663",
+      "Condition": { "StringLike": { "s3:prefix": "audio/*" } }
+    },
+    {
       "Sid": "DynamoPasoClaro",
       "Effect": "Allow",
       "Action": ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem"],

@@ -4,6 +4,8 @@ Implemented routes:
     POST /documentos                         -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
     GET  /documentos?session_id=...          -> all documents of a session (DynamoDB Query)
     GET  /documentos/{id}?session_id=...     -> one document + presigned image URL
+    PUT  /documentos/{id}/progreso?session_id=...  -> mark completed steps (UpdateItem)
+    POST /audio                              -> Polly (standard, Lupe) mp3 of a document or free text
 """
 
 import base64
@@ -14,6 +16,7 @@ import re
 import traceback
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -32,8 +35,14 @@ bedrock = boto3.client(
     config=Config(read_timeout=22, connect_timeout=3, retries={"total_max_attempts": 2, "mode": "standard"}),
 )
 
+polly = boto3.client("polly")
+
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # Lambda sync payload limit is 6 MB (base64 adds ~33%)
 PRESIGNED_TTL = 900  # seconds the image URL returned by GET /documentos/{id} stays valid
+AUDIO_URL_TTL = 3600  # seconds the mp3 URL returned by POST /audio stays valid
+MAX_AUDIO_CHARS = 3000  # Polly SynthesizeSpeech limit for plain text
+POLLY_VOICE = "Lupe"  # Spanish (US); neural is not available in us-east-2, so engine=standard
+CIERRE_AUDIO = "Recuerda: esta informacion no reemplaza la consulta con tu medico."
 
 SYSTEM_PROMPT = """Eres un asistente que ayuda a personas sin formacion medica a entender documentos de salud \
 (recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas, etc.).
@@ -57,11 +66,18 @@ class BadRequest(Exception):
     pass
 
 
+def _json_default(o):
+    # DynamoDB returns every number as Decimal; send them as JSON numbers, not strings.
+    if isinstance(o, Decimal):
+        return int(o) if o == o.to_integral_value() else float(o)
+    return str(o)
+
+
 def _response(status, body):
     return {
         "statusCode": status,
         "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(body, ensure_ascii=False, default=str),
+        "body": json.dumps(body, ensure_ascii=False, default=_json_default),
     }
 
 
@@ -221,10 +237,120 @@ def obtener_documento(event):
     return _response(200, item)
 
 
+def validar_indices(valor, num_pasos):
+    """Return the step indices sorted and without duplicates, or raise BadRequest."""
+    # bool is a subclass of int in Python, so exclude it explicitly (true/false are not indices).
+    if not isinstance(valor, list) or any(isinstance(i, bool) or not isinstance(i, int) for i in valor):
+        raise BadRequest("'pasos_completados' debe ser una lista de enteros")
+    fuera = sorted({i for i in valor if i < 0 or i >= num_pasos})
+    if fuera:
+        raise BadRequest(f"Indices fuera de rango {fuera}: el documento tiene {num_pasos} pasos (0 a {num_pasos - 1})")
+    return sorted(set(valor))
+
+
+def actualizar_progreso(event):
+    session_id = _session_id_param(event)
+    doc_id = (event.get("pathParameters") or {}).get("id", "")
+    body = _parse_body(event)
+    if "pasos_completados" not in body:
+        raise BadRequest("Falta 'pasos_completados'")
+    key = {"session_id": session_id, "doc_id": doc_id}
+
+    # Need the number of steps to validate the indices.
+    item = table.get_item(Key=key, ProjectionExpression="pasos").get("Item")
+    if item is None:
+        return _response(404, {"error": "Documento no encontrado"})
+    num_pasos = len(item.get("pasos", []))
+    completados = validar_indices(body["pasos_completados"], num_pasos)
+
+    try:
+        updated = table.update_item(
+            Key=key,
+            UpdateExpression="SET pasos_completados = :c, actualizado_en = :t",
+            ConditionExpression="attribute_exists(doc_id)",  # never create a new document
+            ExpressionAttributeValues={":c": completados, ":t": datetime.now(timezone.utc).isoformat()},
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return _response(404, {"error": "Documento no encontrado"})
+    updated["progreso"] = f"{len(completados)}/{num_pasos}"
+    return _response(200, updated)
+
+
+_EMOJI_RE = re.compile(
+    "[\U0001f000-\U0001faff\U00002600-\U000027bf\U00002b00-\U00002bff"
+    "\U0000fe00-\U0000fe0f\U0000200d\U000020e3\U000e0000-\U000e007f]"
+)
+
+
+def limpiar_texto(texto):
+    """Strip markdown and emojis so Polly reads only plain words."""
+    t = str(texto)
+    t = re.sub(r"```.*?```", " ", t, flags=re.DOTALL)  # code blocks
+    t = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", t)  # [text](url) / images -> text
+    t = re.sub(r"(?m)^\s{0,3}(?:#{1,6}|>|[-*+])\s+", "", t)  # headings, quotes, bullets
+    t = re.sub(r"(\*\*|__|\*|_|~~|`)", "", t)  # bold, italics, strike, inline code
+    t = _EMOJI_RE.sub("", t)
+    t = re.sub(r"[\x00-\x1f\x7f]", " ", t)  # control chars (also newlines)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _texto_documento(doc):
+    partes = [doc.get("resumen", "")]
+    partes += [f"Paso {n}: {p}" for n, p in enumerate(doc.get("pasos", []), start=1)]
+    partes.append(CIERRE_AUDIO)
+    # Make sure every part ends with a pause so Polly does not run sentences together.
+    return " ".join(p if p.rstrip().endswith((".", "!", "?", ":")) else f"{p}." for p in partes if p.strip())
+
+
+def _s3_existe(key):
+    resp = s3.list_objects_v2(Bucket=BUCKET, Prefix=key, MaxKeys=1)
+    return any(o["Key"] == key for o in resp.get("Contents", []))
+
+
+def generar_audio(event):
+    body = _parse_body(event)
+    reutilizado = False
+
+    if body.get("doc_id") or body.get("session_id"):
+        session_id, doc_id = str(body.get("session_id") or ""), str(body.get("doc_id") or "")
+        if not session_id or not doc_id:
+            raise BadRequest("Para audio de documento se necesitan 'session_id' y 'doc_id'")
+        s3_key = f"audio/{session_id}/{doc_id}.mp3"
+        if _s3_existe(s3_key):
+            reutilizado = True  # already synthesized: skip Polly
+        else:
+            doc = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
+            if doc is None:
+                return _response(404, {"error": "Documento no encontrado"})
+            texto = limpiar_texto(_texto_documento(doc))
+    elif "texto" in body:
+        texto = limpiar_texto(body["texto"])
+        s3_key = f"audio/textos/{uuid.uuid4()}.mp3"
+    else:
+        raise BadRequest("Manda {'session_id','doc_id'} o {'texto'}")
+
+    if not reutilizado:
+        if not texto:
+            raise BadRequest("El texto esta vacio")
+        if len(texto) > MAX_AUDIO_CHARS:
+            raise BadRequest(f"Texto demasiado largo ({len(texto)} caracteres, max {MAX_AUDIO_CHARS})")
+        resp = polly.synthesize_speech(
+            Text=texto, VoiceId=POLLY_VOICE, Engine="standard", OutputFormat="mp3", TextType="text"
+        )
+        with resp["AudioStream"] as stream:
+            s3.put_object(Bucket=BUCKET, Key=s3_key, Body=stream.read(), ContentType="audio/mpeg")
+
+    url = s3.generate_presigned_url("get_object", Params={"Bucket": BUCKET, "Key": s3_key}, ExpiresIn=AUDIO_URL_TTL)
+    return _response(200, {"audio_url": url, "reutilizado": reutilizado})
+
+
 ROUTES = {
     "POST /documentos": crear_documento,
     "GET /documentos": listar_documentos,
     "GET /documentos/{id}": obtener_documento,
+    "PUT /documentos/{id}/progreso": actualizar_progreso,
+    "POST /audio": generar_audio,
 }
 
 

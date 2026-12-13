@@ -16,6 +16,7 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 | Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
 | Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, on-demand) |
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen) |
+| Voz | Polly, engine `standard`, voz `Lupe` (mp3 en S3 bajo `audio/`) |
 
 Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON
 (resumen, pasos, aviso médico) → las frecuencias de medicamentos se normalizan en código
@@ -82,6 +83,59 @@ curl "$API/documentos/10959511-dbfb-4698-b798-1cea0e0fdc26?session_id=sesion-pru
 Response `200`: el documento más `imagen_url`, una URL prefirmada de S3 válida 15 minutos para mostrar la foto
 (el bucket es privado). `404` si no existe; `400` si falta `session_id`.
 
+### `PUT /documentos/{id}/progreso?session_id=...`
+
+Guarda qué pasos marcó el usuario como hechos. Los índices empiezan en 0; se ordenan y se quitan los repetidos.
+Nunca crea un documento nuevo (`ConditionExpression attribute_exists(doc_id)`).
+
+```bash
+curl -X PUT "$API/documentos/10959511-dbfb-4698-b798-1cea0e0fdc26/progreso?session_id=sesion-prueba" \
+  -H 'Content-Type: application/json' -d '{"pasos_completados": [2, 0, 2]}'
+```
+
+Response `200`: el documento actualizado más el campo calculado `progreso`.
+
+```json
+{
+  "session_id": "sesion-prueba",
+  "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26",
+  "pasos": ["...", "..."],
+  "pasos_completados": [0, 2],
+  "actualizado_en": "2026-12-13T06:32:21.853221+00:00",
+  "progreso": "2/8"
+}
+```
+
+Errores: `400` si falta `session_id` o `pasos_completados`, si no es una lista de enteros o si algún índice no
+existe (`"Indices fuera de rango [8, 99]: el documento tiene 8 pasos (0 a 7)"`); `404` si el documento no existe.
+
+### `POST /audio`
+
+Genera un mp3 con Amazon Polly (engine `standard`, voz `Lupe`) y devuelve una URL prefirmada válida 1 hora.
+Acepta uno de estos dos bodies:
+
+```json
+{ "session_id": "sesion-prueba", "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26" }
+```
+```json
+{ "texto": "Recuerda tomar tu pastilla a las 8." }
+```
+
+- **Documento:** lee el resumen y luego "Paso 1: ...", "Paso 2: ...", y termina con una frase corta
+  ("Recuerda: esta informacion no reemplaza la consulta con tu medico."). Se guarda en
+  `audio/{session_id}/{doc_id}.mp3`; si ya existe, se reutiliza sin volver a llamar a Polly.
+- **Texto libre:** se guarda en `audio/textos/{uuid}.mp3`.
+- En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly.
+
+Response `200`:
+
+```json
+{ "audio_url": "https://pasoclaro-owen-018702068663.s3.amazonaws.com/audio/...mp3?X-Amz-...", "reutilizado": false }
+```
+
+Errores: `400` si el body no trae ni documento ni texto, si falta `session_id` o `doc_id`, si el texto queda vacío
+después de limpiarlo o si pasa de 3000 caracteres; `404` si el documento no existe.
+
 ### Desplegar
 
 Requisitos: AWS CLI v2 con credenciales de la cuenta, `zip` y `bash`.
@@ -103,5 +157,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 15 pruebas unitarias (requiere boto3)
 ```
