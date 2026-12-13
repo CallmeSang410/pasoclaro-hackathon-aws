@@ -20,14 +20,15 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 
 | Pieza | Recurso |
 |---|---|
-| API | API Gateway HTTP API `pasoclaro-api` (CORS abierto, throttling 5 req/s, ráfaga 10) |
-| Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 60 s (integración API 29 s) |
+| API | API Gateway HTTP API `pasoclaro-api` (CORS abierto `AllowOrigins=*`, `AllowHeaders=*`, throttling 5 req/s, ráfaga 10) |
+| Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 60 s, 512 MB (integración API 29 s) |
+| Rol IAM | `pasoclaro-api-role` con permisos para S3, DynamoDB, Bedrock (Nova Lite), Polly, Textract, Translate y CloudWatch Logs |
 | Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
-| Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, on-demand) |
+| Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, `PAY_PER_REQUEST`) |
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen y traducción bajo demanda en `POST /traducir`) |
 | Voz | Polly, engine `standard`: voz `Lupe` en español y `Joanna` en inglés (mp3 en S3 bajo `audio/`) |
 
-> **Nota sobre Free Tier:** la política SCP del proyecto restringe `textract:*` y `translate:*`, por lo que `us.amazon.nova-lite-v1:0` realiza de forma unificada la lectura multimodal de imágenes y la traducción simplificada (`POST /traducir`) manteniendo todas las reglas de claridad y sin inventar datos.
+> **Nota sobre Free Tier:** el rol IAM `pasoclaro-api-role` incluye permisos para Textract, Bedrock (Nova Lite), Translate, Polly, S3 y DynamoDB. En este proyecto de AWS Free Tier, la política SCP de la cuenta (`p-yhsnxuay`) bloquea `textract:DetectDocumentText` y `translate:TranslateText`, por lo que `us.amazon.nova-lite-v1:0` realiza de forma unificada la lectura multimodal de imágenes y la traducción simplificada (`POST /traducir`) manteniendo todas las reglas de claridad y sin inventar datos.
 
 Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON → el código
 aplica las reglas que el modelo no cumple siempre → se guarda en DynamoDB → se responde al cliente.
@@ -72,7 +73,22 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
 Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
 `aviso`, `categoria: "salud"` y `requiere_verificacion: false`.
 
-**URL del API:** `https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com`
+## Contrato API para el Frontend
+
+- **URL base de producción (`us-east-2`):** `https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com`
+- **CORS configurado:** `AllowOrigins: *`, `AllowMethods: GET, POST, PUT, OPTIONS`, `AllowHeaders: *`, `MaxAge: 300 s` (acepta peticiones desde `http://localhost:*` y desde cualquier dominio de **AWS Amplify**).
+- **Throttling y tiempos:** máximo `5 req/s` (ráfaga `10`); límite de API Gateway `29 s` por petición (`POST /documentos` responde en ~3–6 s).
+- **Identificador de sesión (`session_id`):** sin login; el frontend genera un UUID aleatorio una sola vez, lo guarda en `localStorage` y lo envía en las peticiones (`1` a `128` caracteres).
+- **Errores comunes (todas las rutas):** `400` con `{"error": "..."}` por datos inválidos o faltantes, `404` cuando el documento no existe, `429` si se excede el throttling, `500` error interno.
+
+| Método y ruta | Propósito | Parámetros requeridos |
+|---|---|---|
+| `POST /documentos` | Sube foto base64 (~1 MB), analiza y guarda pasos | Body JSON: `imagen_base64` (`session_id`, `idioma` opcionales) |
+| `GET /documentos` | Lista historial del usuario (más reciente primero) | Query: `session_id` |
+| `GET /documentos/{id}` | Obtiene un documento + `imagen_url` prefirmada (15 min) | Path: `id`, Query: `session_id` |
+| `PUT /documentos/{id}/progreso` | Marca pasos completados (índices base 0) | Path: `id`, Query: `session_id`, Body: `pasos_completados` |
+| `POST /audio` | Genera o reutiliza MP3 de Polly (URL prefirmada 1 h) | Body: `{session_id, doc_id, idioma?}` o `{texto, idioma?}` |
+| `POST /traducir` | Traduce documento guardado (caché DynamoDB) o texto/pasos | Body: `{session_id, doc_id, idioma_destino}` o `{pasos/resumen/texto, idioma_destino}` |
 
 ### `POST /documentos`
 
@@ -298,8 +314,16 @@ después de limpiarlo o si pasa de 3000 caracteres; `404` si el documento no exi
 
 Traduce un documento guardado (guardando la traducción en caché en DynamoDB bajo `traducciones`) o un contenido enviado directamente (`pasos`/`resumen` o `texto`) a `"es"` o `"en"` mediante Bedrock Nova Lite, conservando nombres de medicamentos, dosis, montos, fechas e instituciones.
 
+**Opción 1 — Documento guardado en DynamoDB (recomendada para el frontend):**
+
+Request:
+
 ```json
-{ "session_id": "sesion-prueba", "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26", "idioma_destino": "en" }
+{
+  "session_id": "sesion-prueba",
+  "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26",
+  "idioma_destino": "en"
+}
 ```
 
 Response `200`:
@@ -310,12 +334,37 @@ Response `200`:
   "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26",
   "idioma": "en",
   "tipo_documento": "Medical Prescription",
-  "resumen": "...",
-  "pasos": ["..."],
-  "aviso": "...",
+  "resumen": "This medical prescription...",
+  "pasos": [
+    "Take 1 tablet of Losartan 50 mg once a day (every 24 hours) in the morning."
+  ],
+  "aviso": "This information does not replace consultation with a healthcare professional.",
   "reutilizado": false
 }
 ```
+
+**Opción 2 — Contenido directo (`pasos`/`resumen` o `texto`):**
+
+Request con texto libre:
+
+```json
+{
+  "texto": "Toma 1 pastilla con el desayuno.",
+  "idioma_destino": "en"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "idioma": "en",
+  "texto": "Take 1 pill with breakfast.",
+  "reutilizado": false
+}
+```
+
+Errores: `400` si falta `idioma_destino`, si es distinto de `"es"`/`"en"`, si falta `session_id` o `doc_id`, o si no se envía ni documento ni texto/pasos; `404` si el documento no existe.
 
 ### Desplegar
 

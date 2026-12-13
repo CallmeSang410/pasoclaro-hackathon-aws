@@ -62,7 +62,7 @@ FN_ARN="arn:aws:lambda:$AWS_REGION:$ACCOUNT:function:$FN"
 
 echo "== 4. HTTP API"
 API_ID=$(aws apigatewayv2 get-apis --query "Items[?Name=='$API_NAME'].ApiId | [0]" --output text)
-CORS='AllowOrigins=*,AllowMethods=GET,POST,PUT,OPTIONS,AllowHeaders=content-type,MaxAge=300'
+CORS='AllowOrigins=*,AllowMethods=GET,POST,PUT,OPTIONS,AllowHeaders=*,MaxAge=300'
 if [[ "$API_ID" == "None" || -z "$API_ID" ]]; then
   API_ID=$(aws apigatewayv2 create-api --name "$API_NAME" --protocol-type HTTP \
     --cors-configuration "$CORS" --query ApiId --output text)

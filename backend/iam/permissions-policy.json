@@ -48,6 +48,18 @@
       "Effect": "Allow",
       "Action": ["polly:SynthesizeSpeech"],
       "Resource": "*"
+    },
+    {
+      "Sid": "TextractOCR",
+      "Effect": "Allow",
+      "Action": ["textract:DetectDocumentText"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "TranslateText",
+      "Effect": "Allow",
+      "Action": ["translate:TranslateText"],
+      "Resource": "*"
     }
   ]
 }
