@@ -5,7 +5,16 @@ import unittest
 from decimal import Decimal
 
 import _env  # noqa: F401
-from app import BadRequest, _response, _texto_documento, limpiar_texto, validar_indices
+from app import (
+    BadRequest,
+    _response,
+    _texto_documento,
+    compat_documento,
+    dato_dudoso,
+    limpiar_texto,
+    normalizar_analisis,
+    validar_indices,
+)
 
 
 class TestResponse(unittest.TestCase):
@@ -54,12 +63,170 @@ class TestLimpiarTexto(unittest.TestCase):
     def test_vacio(self):
         self.assertEqual(limpiar_texto("  \n \U0001f600 **  ** "), "")
 
-    def test_texto_documento(self):
-        doc = {"resumen": "Es una receta", "pasos": ["Tomar agua", "Descansar."], "aviso_medico": "aviso largo..."}
+class TestTextoAudio(unittest.TestCase):
+    def test_usa_solo_la_primera_frase_del_aviso(self):
+        doc = {
+            "categoria": "salud",
+            "resumen": "Es una receta",
+            "pasos": ["Tomar agua", "Descansar."],
+            "aviso": "No sustituye la consulta medica. Acude a urgencias si hay dolor de pecho o fiebre alta.",
+        }
         texto = _texto_documento(doc)
-        self.assertTrue(texto.startswith("Es una receta. Paso 1: Tomar agua. Paso 2: Descansar."))
-        self.assertNotIn("aviso largo", texto)
-        self.assertTrue(texto.endswith("consulta con tu medico."))
+        self.assertEqual(
+            texto, "Es una receta. Paso 1: Tomar agua. Paso 2: Descansar. Recuerda: No sustituye la consulta medica."
+        )
+
+    def test_no_repite_recuerda(self):
+        # Real case: "Recuerda: Recuerde confirmar los montos..."
+        texto = _texto_documento({"categoria": "tramite", "resumen": "Recibo.", "pasos": [],
+                                  "aviso": "Recuerde confirmar los montos. Otra frase."})
+        self.assertTrue(texto.endswith("Recibo. Recuerde confirmar los montos."))
+
+    def test_tramite_sin_aviso_usa_el_de_la_categoria(self):
+        texto = _texto_documento({"categoria": "tramite", "resumen": "Recibo de luz.", "pasos": []})
+        self.assertTrue(texto.endswith("Recuerda: Confirma los requisitos, montos y fechas directamente "
+                                       "en la institucion correspondiente."))
+
+    def test_documento_viejo_con_aviso_medico(self):
+        texto = _texto_documento({"resumen": "Receta.", "pasos": [], "aviso_medico": "No reemplaza al medico."})
+        self.assertTrue(texto.endswith("Recuerda: No reemplaza al medico."))
+
+    def test_aviso_muy_largo_se_recorta(self):
+        texto = _texto_documento({"categoria": "otro", "resumen": "x.", "pasos": [], "aviso": "palabra " * 80})
+        self.assertLessEqual(len(texto.split("Recuerda: ", 1)[1]), 202)
+
+    def test_prefijo_de_verificacion_no_se_lee_como_emoji(self):
+        texto = limpiar_texto(_texto_documento(
+            {"categoria": "salud", "resumen": "Receta.", "pasos": ["⚠️ No se lee bien: la dosis."]}
+        ))
+        self.assertIn("Paso 1: No se lee bien: la dosis.", texto)
+
+
+class TestNormalizarAnalisis(unittest.TestCase):
+    def test_campos_y_valores_por_defecto(self):
+        r = normalizar_analisis({"categoria": "Trámite", "tipo_documento": "Recibo", "resumen": "r", "pasos": ["Pagar"]})
+        self.assertEqual(r["categoria"], "tramite")
+        self.assertFalse(r["requiere_verificacion"])
+        self.assertIn("institucion", r["aviso"])
+        self.assertNotIn("aviso_medico", r)
+
+    def test_categoria_desconocida_es_otro(self):
+        self.assertEqual(normalizar_analisis({"categoria": "foto"})["categoria"], "otro")
+        self.assertEqual(normalizar_analisis({})["categoria"], "otro")
+
+    def test_prefijo_se_normaliza_y_marca_verificacion(self):
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "pasos": ["no se lee bien - el nombre del medicamento", "(!) No se lee bien: la dosis", "Tomar agua"],
+            "requiere_verificacion": False,  # the model said false, but there are unreadable steps
+        })
+        self.assertEqual(r["pasos"][0], "⚠️ No se lee bien: el nombre del medicamento")
+        self.assertEqual(r["pasos"][1], "⚠️ No se lee bien: la dosis")
+        self.assertEqual(r["pasos"][2], "Tomar agua")
+        self.assertTrue(r["requiere_verificacion"])
+
+    def test_prefijo_correcto_no_se_duplica(self):
+        paso = "⚠️ No se lee bien: la dosis"
+        self.assertEqual(normalizar_analisis({"pasos": [paso]})["pasos"], [paso])
+
+    def test_requiere_verificacion_como_texto(self):
+        self.assertTrue(normalizar_analisis({"requiere_verificacion": "true"})["requiere_verificacion"])
+
+    def test_maximo_8_pasos_y_frecuencias(self):
+        r = normalizar_analisis({"pasos": ["Tomar X una vez cada 12 horas"] + [f"p{i}" for i in range(10)]})
+        self.assertEqual(len(r["pasos"]), 8)
+        self.assertEqual(r["pasos"][0], "Tomar X 2 veces al día (cada 12 horas)")
+
+
+def _dato(tipo, original, interp, seguro=True):
+    return {"tipo": tipo, "texto_original": original, "interpretacion": interp, "seguro": seguro}
+
+
+class TestDatosDudosos(unittest.TestCase):
+    def test_nombre_adivinado(self):
+        # Real case from Nova with a blurry handwritten prescription.
+        self.assertTrue(dato_dudoso(_dato("medicamento", "Amxclvnto", "Amoxicilina")))
+        self.assertTrue(dato_dudoso(_dato("medicamento", "Ibpfn", "Ibuprofeno")))
+
+    def test_nombre_claro(self):
+        self.assertFalse(dato_dudoso(_dato("medicamento", "Losartán 50 mg", "Losartan")))
+        self.assertFalse(dato_dudoso(_dato("medicamento", "Amoxicilina", "Amoxicilina con acido clavulanico")))
+
+    def test_numeros(self):
+        self.assertTrue(dato_dudoso(_dato("dosis", "4?0 mg", "420 mg")))
+        self.assertTrue(dato_dudoso(_dato("monto", "C$ 85O.00", "C$ 850.00")))
+        self.assertFalse(dato_dudoso(_dato("dosis", "1 tab c/12h", "1 tableta cada 12 horas")))
+        self.assertFalse(dato_dudoso(_dato("fecha", "15/12/2026", "15/12/2026")))
+
+    def test_interpretacion_como_etiqueta_no_es_dudosa(self):
+        # Real false positive: Nova put a label instead of the value in "interpretacion".
+        self.assertFalse(dato_dudoso(_dato("monto", "C$ 850.00", "Monto total a pagar")))
+        self.assertFalse(dato_dudoso(_dato("fecha", "15/12/2026", "Fecha limite de pago")))
+
+    def test_modelo_dice_no_seguro(self):
+        self.assertTrue(dato_dudoso(_dato("medicamento", "Losartan", "Losartan", seguro=False)))
+
+    def test_analisis_marca_pasos_y_flag(self):
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "datos_clave": [_dato("medicamento", "Amxclvnto", "Amoxicilina"), _dato("dosis", "4?0 mg", "420 mg")],
+            "pasos": ["Tomar Amoxicilina 875 mg cada 12 horas.", "Tomar Ibuprofeno 420 mg si hay dolor.", "Descansar."],
+            "requiere_verificacion": False,
+        })
+        self.assertTrue(r["requiere_verificacion"])
+        self.assertTrue(r["resumen"].startswith("Atencion: parte de este documento no se lee bien."))
+        self.assertEqual(
+            r["pasos"][0],
+            '⚠️ No se lee bien: Tomar Amoxicilina 875 mg 2 veces al día (cada 12 horas). '
+            '(en el documento dice "Amxclvnto"; confirmalo con el farmaceutico)',
+        )
+        self.assertTrue(r["pasos"][1].startswith("⚠️ No se lee bien: Tomar Ibuprofeno 420 mg"))
+        self.assertIn('"4?0 mg"', r["pasos"][1])
+        self.assertEqual(r["pasos"][2], "Descansar.")
+
+    def test_asocia_aunque_el_modelo_reescriba_el_valor(self):
+        # Real miss: interpretation "Loperamida 470 mg" vs step "Loperamida 470mg".
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "datos_clave": [_dato("medicamento", "lopfn", "Loperamida 470 mg"), _dato("dosis", "4?0mg", "470 mg")],
+            "pasos": ["Tomar Loperamida 470mg cada 8 horas.", "Tomar agua."],
+        })
+        self.assertTrue(r["pasos"][0].startswith("⚠️ No se lee bien: Tomar Loperamida 470mg"))
+        self.assertIn('"lopfn"', r["pasos"][0])
+        self.assertIn('"4?0mg"', r["pasos"][0])
+        self.assertEqual(r["pasos"][1], "Tomar agua.")
+
+    def test_resumen_normaliza_frecuencias(self):
+        r = normalizar_analisis({"resumen": "Tomar Metformina una vez cada 12 horas."})
+        self.assertEqual(r["resumen"], "Tomar Metformina 2 veces al día (cada 12 horas).")
+
+    def test_dudoso_sin_paso_no_desplaza_pasos_reales(self):
+        ocho = [f"paso {i}" for i in range(8)]
+        r = normalizar_analisis({"categoria": "tramite", "pasos": ocho,
+                                 "datos_clave": [_dato("monto", "C$ 8?0", "C$ 850")]})
+        self.assertEqual(r["pasos"], ocho)  # the 8 real steps stay
+        self.assertTrue(r["aviso"].startswith('⚠️ No se lee bien: "C$ 8?0". Confirmalo con la institucion'))
+        r = normalizar_analisis({"categoria": "tramite", "pasos": ["Pagar"],
+                                 "datos_clave": [_dato("monto", "C$ 8?0", "C$ 850")]})
+        self.assertEqual(r["pasos"][0], '⚠️ No se lee bien: "C$ 8?0". Confirmalo con la institucion correspondiente.')
+
+    def test_documento_legible_no_se_marca(self):
+        r = normalizar_analisis({"categoria": "tramite", "pasos": ["Pagar C$ 850.00 antes del 15/12/2026."],
+                                 "datos_clave": [_dato("monto", "C$ 850.00", "C$ 850.00"),
+                                                 _dato("fecha", "15/12/2026", "15/12/2026")]})
+        self.assertFalse(r["requiere_verificacion"])
+        self.assertEqual(r["pasos"], ["Pagar C$ 850.00 antes del 15/12/2026."])
+        self.assertNotIn("Atencion", r["resumen"])
+
+
+class TestCompatDocumento(unittest.TestCase):
+    def test_documento_viejo(self):
+        d = compat_documento({"doc_id": "1", "aviso_medico": "a"})
+        self.assertEqual(d, {"doc_id": "1", "aviso": "a", "categoria": "salud", "requiere_verificacion": False})
+
+    def test_documento_nuevo_no_cambia(self):
+        nuevo = {"aviso": "a", "categoria": "tramite", "requiere_verificacion": True}
+        self.assertEqual(compat_documento(dict(nuevo)), nuevo)
 
 
 if __name__ == "__main__":

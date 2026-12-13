@@ -22,6 +22,13 @@ class TestFrecuencias(unittest.TestCase):
             "Tomar Paracetamol 500 mg 3 veces al día (cada 8 horas) en caso de dolor.",
         )
 
+    def test_conserva_el_espacio_anterior(self):
+        # Real bug: "1 tableta cada 8 horas" became "1 tableta3 veces al dia".
+        self.assertEqual(
+            nf("Tomar Paracetamol 500 mg 1 tableta cada 8 horas en caso de dolor."),
+            "Tomar Paracetamol 500 mg 1 tableta 3 veces al día (cada 8 horas) en caso de dolor.",
+        )
+
     def test_ya_correcto_no_se_duplica(self):
         s = "Tomar Amoxicilina 500 mg 3 veces al día (cada 8 horas) durante 7 días."
         self.assertEqual(nf(s), s)

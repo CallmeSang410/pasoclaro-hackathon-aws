@@ -1,9 +1,10 @@
 # pasoclaro-hackathon-aws
 PasoClaro - Hackathon AWS desde cero (Código Facilito), Reto 3 Impacto Social
 
-PasoClaro ayuda a personas sin formación médica a entender sus documentos de salud (recetas, órdenes de
-laboratorio, indicaciones de alta). Se toma una foto del documento y la app devuelve un resumen en lenguaje
-simple, los pasos a seguir y un aviso médico.
+PasoClaro ayuda a personas en Nicaragua a entender sus documentos y papeles del día a día: documentos de salud
+(recetas, órdenes de laboratorio, indicaciones de alta) y trámites (recibos de luz o agua, constancias del INSS,
+requisitos de cédula, matrícula universitaria, cartas o notificaciones oficiales). Se toma una foto del documento y la
+app devuelve un resumen en lenguaje simple, los pasos a seguir y un aviso, y lo puede leer en voz alta.
 
 ## Backend
 
@@ -18,9 +19,22 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen) |
 | Voz | Polly, engine `standard`, voz `Lupe` (mp3 en S3 bajo `audio/`) |
 
-Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON
-(resumen, pasos, aviso médico) → las frecuencias de medicamentos se normalizan en código
-(p. ej. "2 veces al día (cada 12 horas)") → se guarda en DynamoDB → se responde al cliente.
+Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON → el código
+aplica las reglas que el modelo no cumple siempre → se guarda en DynamoDB → se responde al cliente.
+
+Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`), no solo en el prompt:
+
+- **Frecuencias:** se reescriben como "N veces al día (cada X horas)" calculando 24 ÷ X, en los pasos y en el resumen.
+  Nova Lite hace mal esta cuenta.
+- **Datos que no se leen bien:** Nova devuelve también un campo interno `datos_clave` con cada medicamento, dosis,
+  monto y fecha copiado letra por letra y su interpretación. El código marca un dato como dudoso si el modelo no está
+  seguro, si la copia tiene `?`, si el nombre copiado se parece poco al interpretado (p. ej. "Amxclvnto" leído como
+  "Amoxicilina") o si los números no coinciden. Cada paso que use un dato dudoso empieza con "⚠️ No se lee bien:" y
+  muestra lo que dice el papel; el resumen empieza con un aviso y `requiere_verificacion` es `true`.
+- Categoría válida (`salud`, `tramite` u `otro`), máximo 8 pasos y un `aviso` por defecto según la categoría.
+
+Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
+`aviso`, `categoria: "salud"` y `requiere_verificacion: false`.
 
 **URL del API:** `https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com`
 
@@ -40,23 +54,53 @@ Request (`Content-Type: application/json`, imagen JPEG/PNG/WEBP/GIF de hasta 4 M
 
 Response `201`:
 
+| Campo | Descripción |
+|---|---|
+| `categoria` | `"salud"`, `"tramite"` u `"otro"` (`otro` y `pasos: []` solo si la imagen no es un documento o no se lee) |
+| `tipo_documento` | p. ej. `"Receta medica"`, `"Recibo de energia electrica"` |
+| `resumen` | explicación en lenguaje simple |
+| `pasos` | hasta 8 acciones; las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
+| `aviso` | salud: no sustituye la consulta médica; trámite: confirmar requisitos y fechas en la institución |
+| `requiere_verificacion` | `true` si algo no se leyó con seguridad |
+
+Trámite (recibo de luz inventado):
+
 ```json
 {
-  "session_id": "sesion-prueba",
-  "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26",
-  "s3_key": "documentos/sesion-prueba/10959511-dbfb-4698-b798-1cea0e0fdc26.jpeg",
-  "tipo_documento": "Receta medica",
-  "resumen": "Este documento es una receta médica para tratar la hipertensión y la diabetes tipo 2...",
+  "session_id": "sesion-alcance",
+  "doc_id": "775329f5-6a28-4244-a476-7a0f8eaf901c",
+  "s3_key": "documentos/sesion-alcance/775329f5-6a28-4244-a476-7a0f8eaf901c.jpeg",
+  "categoria": "tramite",
+  "tipo_documento": "Recibo de energia electrica",
+  "resumen": "Este recibo muestra que debe pagar C$ 850.00 antes del 15/12/2026 para evitar el corte del servicio electrico...",
   "pasos": [
-    "Tomar Losartan 50 mg 1 vez al día (cada 24 horas) por la mañana.",
-    "Tomar Metformina 850 mg 2 veces al día (cada 12 horas) con alimentos.",
-    "Acudir a control en 1 mes con resultados."
+    "Pague C$ 850.00 antes del 15/12/2026 para evitar el corte del servicio electrico.",
+    "Puede pagar en sucursales, agentes autorizados o banco en linea."
   ],
-  "aviso_medico": "Este resumen no reemplaza la consulta con un profesional de la salud...",
+  "aviso": "Recuerde confirmar los montos y fechas directamente en la institucion correspondiente.",
+  "requiere_verificacion": false,
   "pasos_completados": [],
-  "creado_en": "2026-12-13T06:01:07.652051+00:00"
+  "creado_en": "2026-12-13T06:54:42.783665+00:00"
 }
 ```
+
+Receta manuscrita y borrosa (los nombres y dosis no se leen con seguridad):
+
+```json
+{
+  "categoria": "salud",
+  "tipo_documento": "Receta medica",
+  "resumen": "Atencion: parte de este documento no se lee bien. Los datos marcados pueden estar equivocados; confirmalos antes de seguirlos. La receta indica...",
+  "pasos": [
+    "⚠️ No se lee bien: \"1tab/8hsi dd0r\". Confirmalo con el farmaceutico.",
+    "⚠️ No se lee bien: Tomar Amoxicilina 875mg 2 veces al día (cada 12 horas) durante 7 dias. (en el documento dice \"Amxclvnto 875mg\"; confirmalo con el farmaceutico)"
+  ],
+  "aviso": "Recuerda que esta información no reemplaza la consulta con un profesional de salud...",
+  "requiere_verificacion": true
+}
+```
+
+Imagen que no es un documento: `"categoria": "otro"`, `"pasos": []` y el motivo en `resumen`.
 
 Errores (todas las rutas): `400` con `{"error": "..."}` si falta la imagen, no es base64 o el formato no es válido; `500` si falla
 algo interno (el detalle queda en CloudWatch Logs `/aws/lambda/pasoclaro-api`); `429` si se supera el throttling.
@@ -121,11 +165,11 @@ Acepta uno de estos dos bodies:
 { "texto": "Recuerda tomar tu pastilla a las 8." }
 ```
 
-- **Documento:** lee el resumen y luego "Paso 1: ...", "Paso 2: ...", y termina con una frase corta
-  ("Recuerda: esta informacion no reemplaza la consulta con tu medico."). Se guarda en
+- **Documento:** lee el resumen y luego "Paso 1: ...", "Paso 2: ...", y termina con la primera frase de `aviso`
+  (como máximo 200 caracteres). Se guarda en
   `audio/{session_id}/{doc_id}.mp3`; si ya existe, se reutiliza sin volver a llamar a Polly.
 - **Texto libre:** se guarda en `audio/textos/{uuid}.mp3`.
-- En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly.
+- En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly (el "⚠️" no se lee).
 
 Response `200`:
 
@@ -157,5 +201,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 15 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 39 pruebas unitarias (requiere boto3)
 ```

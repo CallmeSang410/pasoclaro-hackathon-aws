@@ -14,9 +14,11 @@ import json
 import os
 import re
 import traceback
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -42,24 +44,59 @@ PRESIGNED_TTL = 900  # seconds the image URL returned by GET /documentos/{id} st
 AUDIO_URL_TTL = 3600  # seconds the mp3 URL returned by POST /audio stays valid
 MAX_AUDIO_CHARS = 3000  # Polly SynthesizeSpeech limit for plain text
 POLLY_VOICE = "Lupe"  # Spanish (US); neural is not available in us-east-2, so engine=standard
-CIERRE_AUDIO = "Recuerda: esta informacion no reemplaza la consulta con tu medico."
+MAX_PASOS = 8
+CATEGORIAS = ("salud", "tramite", "otro")
+PREFIJO_NO_SE_LEE = "⚠️ No se lee bien:"
+_NO_SE_LEE_RE = re.compile(r"^\W*no se lee bien\s*[:\-.,]?\s*", re.IGNORECASE)
+AVISO_POR_DEFECTO = {
+    "salud": "Esta informacion no sustituye la consulta con un profesional de salud.",
+    "tramite": "Confirma los requisitos, montos y fechas directamente en la institucion correspondiente.",
+    "otro": "Si tienes dudas sobre este documento, consultalo con la persona o institucion que lo emitio.",
+}
+MAX_CIERRE_AUDIO = 200  # the closing sentence of the audio stays short
+AVISO_RESUMEN_VERIFICAR = (
+    "Atencion: parte de este documento no se lee bien. Los datos marcados pueden estar equivocados; "
+    "confirmalos antes de seguirlos."
+)
+MIN_PARECIDO_NOMBRE = 0.8  # copied vs interpreted drug name; "Amxclvnto" vs "Amoxicilina" = 0.60
 
-SYSTEM_PROMPT = """Eres un asistente que ayuda a personas sin formacion medica a entender documentos de salud \
-(recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas, etc.).
-Lee la imagen del documento y responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
+SYSTEM_PROMPT = """Eres PasoClaro, un asistente que ayuda a personas en Nicaragua a entender documentos y papeles \
+del dia a dia, explicados en lenguaje muy sencillo. Aceptas dos tipos de documentos:
+- salud: recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas medicas, etc.
+- tramite: recibos de luz o agua, constancias del INSS, requisitos de cedula, matricula escolar o universitaria, \
+cartas o notificaciones oficiales, facturas, contratos, etc.
+Lee la imagen y responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
 con exactamente estas claves:
 {
-  "tipo_documento": "string corto, p. ej. 'Receta medica'",
+  "categoria": "salud" o "tramite" o "otro",
+  "tipo_documento": "string corto, p. ej. 'Receta medica' o 'Recibo de luz'",
+  "datos_clave": [{"tipo": "medicamento" o "dosis" o "monto" o "fecha", \
+"texto_original": "copia letra por letra EXACTAMENTE lo que se ve escrito, aunque parezca un error o una abreviatura; \
+pon ? en cada caracter que no se distingue", "interpretacion": "el valor que crees que es (nombre, numero o fecha), \
+no una descripcion", "seguro": true o false}],
   "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
-  "pasos": ["Tomar Amoxicilina 500 mg 3 veces al dia (cada 8 horas) durante 7 dias.", "otro paso concreto", "..."],
-  "aviso_medico": "recordatorio breve de que esto no sustituye la consulta con un profesional de salud, \
-mas cualquier senal de alarma relevante"
+  "pasos": ["Tomar Amoxicilina 500 mg 3 veces al dia (cada 8 horas) durante 7 dias.", \
+"Pagar C$ 850.00 antes del 15/01/2027 para evitar el corte del servicio.", "..."],
+  "aviso": "si es salud: recordatorio breve de que esto no sustituye la consulta con un profesional de salud, \
+mas cualquier senal de alarma relevante. Si es tramite: recordar confirmar requisitos, montos y fechas directamente \
+en la institucion correspondiente.",
+  "requiere_verificacion": true o false
 }
-Reglas: los pasos deben ser acciones claras y ordenadas (maximo 8). \
-Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el intervalo \
-entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", "1 vez al dia (cada 24 horas)"; \
-nunca escribas "una vez cada 12 horas". No inventes datos que no aparezcan en el documento; \
-si algo no se lee, dilo. Si la imagen no es un documento de salud o no se puede leer, devuelve "pasos": [] y explicalo en "resumen"."""
+Reglas:
+1. Usa "categoria": "otro" y "pasos": [] SOLO si la imagen no es un documento o no se puede leer; explicalo en "resumen". \
+Todo documento legible de salud o de tramite debe tener pasos.
+2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8).
+3. Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el \
+intervalo entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", \
+"1 vez al dia (cada 24 horas)"; nunca escribas "una vez cada 12 horas".
+4. NO adivines. Si el documento es manuscrito o algo no se lee con seguridad (sobre todo nombres de medicamentos, \
+dosis, montos, fechas o nombres de instituciones), no lo completes con suposiciones: escribe ese paso empezando \
+exactamente con "⚠️ No se lee bien:", di que parte no se lee y recomienda confirmarlo con el farmaceutico \
+(salud) o en la institucion (tramite). En ese caso pon "requiere_verificacion": true; si todo se lee con seguridad, false.
+5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. "texto_original" es una copia \
+fiel de la imagen, NO tu correccion: si dice "Amxclvnto" escribe "Amxclvnto". Marca "seguro": false si tuviste que \
+deducir o completar letras o numeros.
+6. No inventes datos que no aparezcan en el documento."""
 
 
 class BadRequest(Exception):
@@ -125,7 +162,7 @@ def _extract_json(text):
 # ("una vez", "1 vez al dia (", "2 veces al día (", trailing ")"), so the whole phrase is rewritten.
 _FREQ_RE = re.compile(
     r"(?:\b(?:\d+|una|un|dos|tres|cuatro)\s+(?:vez|veces)\s+(?:al\s+d[ií]a\s*)?)?"
-    r"\(?\s*cada\s+(\d+)\s*(?:horas|hrs?|h)\b(?:\s*\))?",
+    r"(?:\(\s*)?\bcada\s+(\d+)\s*(?:horas|hrs?|h)\b(?:\s*\))?",
     re.IGNORECASE,
 )
 
@@ -161,7 +198,8 @@ def _analyze_with_nova(img, fmt):
                     {
                         "text": "Analiza este documento y responde solo con el JSON indicado. "
                         "Recuerda: cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', "
-                        "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'."
+                        "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'. "
+                        "Si algo no se lee con seguridad, no adivines: usa el prefijo de la regla 4."
                     },
                 ],
             }
@@ -169,17 +207,127 @@ def _analyze_with_nova(img, fmt):
         inferenceConfig={"maxTokens": 1500, "temperature": 0.2},
     )
     text = "".join(c.get("text", "") for c in resp["output"]["message"]["content"])
-    data = _extract_json(text)
-    pasos = data.get("pasos") or []
+    return normalizar_analisis(_extract_json(text))
+
+
+def _es_verdadero(valor):
+    return valor is True or str(valor).strip().lower() in ("true", "si", "sí", "1")
+
+
+def _sin_acentos(s):
+    return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
+
+
+def dato_dudoso(dato):
+    """Decide in code whether the model guessed a key value: it tends to "correct" illegible text silently."""
+    original = str(dato.get("texto_original", "")).strip()
+    interpretacion = str(dato.get("interpretacion", "")).strip()
+    if not original:
+        return False
+    if dato.get("seguro") is not None and not _es_verdadero(dato.get("seguro")):
+        return True
+    if "?" in original:
+        return True
+    tipo = str(dato.get("tipo", "")).lower()
+    if tipo == "medicamento" and interpretacion:
+        a = re.sub(r"[^a-z]", "", _sin_acentos(original))
+        b = re.sub(r"[^a-z]", "", _sin_acentos(interpretacion))
+        # A faithful copy contained in the interpretation is fine (e.g. a clear name expanded with its full form).
+        if a and a not in b and SequenceMatcher(None, a, b).ratio() < MIN_PARECIDO_NOMBRE:
+            return True
+    if tipo in ("dosis", "monto", "fecha"):
+        numeros_interp = re.findall(r"\d+", interpretacion)
+        # Only compare when the interpretation is a value; the model sometimes writes a label ("Monto total").
+        if numeros_interp and re.findall(r"\d+", original) != numeros_interp:
+            return True
+    return False
+
+
+def _paso_usa_dato(paso, dato):
+    """Loose match: the model rewrites values ("470 mg" vs "470mg"), so compare names by word and values by digits."""
+    interp = str(dato.get("interpretacion", ""))
+    original = str(dato.get("texto_original", ""))
+    if str(dato.get("tipo", "")).lower() == "medicamento":
+        palabras_paso = set(re.findall(r"[a-z]+", _sin_acentos(paso)))
+        nombres = [w for w in re.findall(r"[a-z]+", _sin_acentos(interp)) if len(w) >= 4]
+        return any(w in palabras_paso for w in nombres)
+    numeros = re.findall(r"\d+", interp) or re.findall(r"\d+", original)
+    numeros_paso = re.findall(r"\d+", paso)
+    return bool(numeros) and all(n in numeros_paso for n in numeros)
+
+
+def marcar_pasos_dudosos(pasos, dudosos, categoria):
+    """Prefix every step that uses a guessed value and show what the paper really says.
+
+    Returns (pasos, sueltos): sueltos is a warning for guessed values no step mentions, or "".
+    """
+    quien = _quien_confirma(categoria)
+    pasos = list(pasos)
+    no_usados = []
+    for dato in dudosos:
+        original = str(dato.get("texto_original", "")).strip()
+        nota = f'(en el documento dice "{original}"; confirmalo con {quien})'
+        usados = [i for i, p in enumerate(pasos) if _paso_usa_dato(p, dato)]
+        for i in usados:
+            if nota not in pasos[i]:
+                cuerpo = pasos[i][len(PREFIJO_NO_SE_LEE):].strip() if pasos[i].startswith(PREFIJO_NO_SE_LEE) else pasos[i]
+                pasos[i] = f"{PREFIJO_NO_SE_LEE} {cuerpo} {nota}"
+        if not usados:
+            no_usados.append(f'"{original}"')
+    sueltos = f"{PREFIJO_NO_SE_LEE} {', '.join(no_usados)}. Confirmalo con {quien}." if no_usados else ""
+    return pasos, sueltos
+
+
+def _quien_confirma(categoria):
+    return "el farmaceutico" if categoria == "salud" else "la institucion correspondiente"
+
+
+def normalizar_analisis(data):
+    """Enforce the response contract in code: the model does not always follow the format exactly."""
+    categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
+    if categoria not in CATEGORIAS:
+        categoria = "otro"
+    pasos = []
+    for p in (data.get("pasos") or [])[:MAX_PASOS]:
+        p = str(p).strip()
+        if not p:
+            continue
+        # Same prefix always, whatever variant the model wrote ("No se lee bien:", "(!) no se lee bien -", ...).
+        p = _NO_SE_LEE_RE.sub(PREFIJO_NO_SE_LEE + " ", p, count=1)
+        pasos.append(normalizar_frecuencias(p))
+    aviso = str(data.get("aviso") or data.get("aviso_medico") or AVISO_POR_DEFECTO[categoria])  # old: aviso_medico
+    dudosos = [d for d in (data.get("datos_clave") or []) if isinstance(d, dict) and dato_dudoso(d)]
+    if dudosos:
+        pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria)
+        if sueltos and len(pasos) < MAX_PASOS:
+            pasos.insert(0, sueltos)
+        elif sueltos:  # never drop a real step (the last one is often the alarm sign) to fit the warning
+            aviso = f"{sueltos} {aviso}"
+    requiere = (
+        _es_verdadero(data.get("requiere_verificacion"))
+        or bool(dudosos)
+        or any(p.startswith(PREFIJO_NO_SE_LEE) for p in pasos)
+    )
+    resumen = normalizar_frecuencias(str(data.get("resumen", "")))
+    if requiere:  # the summary may repeat guessed names/doses as facts, and the audio reads it first
+        resumen = f"{AVISO_RESUMEN_VERIFICAR} {resumen}".strip()
     return {
+        "categoria": categoria,
         "tipo_documento": str(data.get("tipo_documento", "")),
-        "resumen": str(data.get("resumen", "")),
-        "pasos": [normalizar_frecuencias(str(p)) for p in pasos if str(p).strip()],
-        "aviso_medico": str(
-            data.get("aviso_medico")
-            or "Esta informacion no sustituye la consulta con un profesional de salud."
-        ),
+        "resumen": resumen,
+        "pasos": pasos,
+        "aviso": aviso,
+        "requiere_verificacion": requiere,
     }
+
+
+def compat_documento(item):
+    """Documents saved before the scope change have 'aviso_medico' and no categoria/verification flag."""
+    if "aviso" not in item and "aviso_medico" in item:
+        item["aviso"] = item.pop("aviso_medico")
+    item.setdefault("categoria", "salud")  # before the change every document was a health document
+    item.setdefault("requiere_verificacion", False)
+    return item
 
 
 def crear_documento(event):
@@ -221,6 +369,7 @@ def listar_documentos(event):
     for page in paginator.paginate(TableName=TABLE, KeyConditionExpression=Key("session_id").eq(session_id)):
         items.extend(page["Items"])
     # doc_id is a random UUID, so sort by creation date (newest first) in code.
+    items = [compat_documento(i) for i in items]
     items.sort(key=lambda d: d.get("creado_en", ""), reverse=True)
     return _response(200, {"session_id": session_id, "total": len(items), "documentos": items})
 
@@ -231,6 +380,7 @@ def obtener_documento(event):
     item = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
     if item is None:
         return _response(404, {"error": "Documento no encontrado"})
+    item = compat_documento(item)
     item["imagen_url"] = s3.generate_presigned_url(
         "get_object", Params={"Bucket": BUCKET, "Key": item["s3_key"]}, ExpiresIn=PRESIGNED_TTL
     )
@@ -273,6 +423,7 @@ def actualizar_progreso(event):
         )["Attributes"]
     except table.meta.client.exceptions.ConditionalCheckFailedException:
         return _response(404, {"error": "Documento no encontrado"})
+    updated = compat_documento(updated)
     updated["progreso"] = f"{len(completados)}/{num_pasos}"
     return _response(200, updated)
 
@@ -295,10 +446,23 @@ def limpiar_texto(texto):
     return re.sub(r"\s+", " ", t).strip()
 
 
+def _cierre_audio(doc):
+    """Only the first sentence of 'aviso', so the audio ends with a short reminder, not the full warning."""
+    aviso = str(doc.get("aviso") or AVISO_POR_DEFECTO.get(doc.get("categoria"), AVISO_POR_DEFECTO["otro"]))
+    primera = re.split(r"(?<=[.!?])\s", aviso.strip(), maxsplit=1)[0]
+    if len(primera) > MAX_CIERRE_AUDIO:
+        primera = primera[:MAX_CIERRE_AUDIO].rsplit(" ", 1)[0] + "."
+    # The model often starts the warning with "Recuerda"/"Recuerde" already; avoid "Recuerda: Recuerde ...".
+    if _sin_acentos(primera).startswith("recuerd"):
+        return primera
+    return f"Recuerda: {primera}"
+
+
 def _texto_documento(doc):
+    doc = compat_documento(dict(doc))
     partes = [doc.get("resumen", "")]
     partes += [f"Paso {n}: {p}" for n, p in enumerate(doc.get("pasos", []), start=1)]
-    partes.append(CIERRE_AUDIO)
+    partes.append(_cierre_audio(doc))
     # Make sure every part ends with a pause so Polly does not run sentences together.
     return " ".join(p if p.rstrip().endswith((".", "!", "?", ":")) else f"{p}." for p in partes if p.strip())
 
