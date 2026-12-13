@@ -17,6 +17,10 @@ from app import (
 )
 
 
+SALUD = "Esta información no sustituye la consulta con un profesional de salud."
+TRAMITE = "Confirma los requisitos, montos y fechas directamente en la institución correspondiente."
+
+
 class TestResponse(unittest.TestCase):
     def test_decimal_de_dynamodb_sale_como_numero(self):
         body = json.loads(_response(200, {"c": [Decimal("0"), Decimal("2")], "x": Decimal("1.5")})["body"])
@@ -84,8 +88,7 @@ class TestTextoAudio(unittest.TestCase):
 
     def test_tramite_sin_aviso_usa_el_de_la_categoria(self):
         texto = _texto_documento({"categoria": "tramite", "resumen": "Recibo de luz.", "pasos": []})
-        self.assertTrue(texto.endswith("Recuerda: Confirma los requisitos, montos y fechas directamente "
-                                       "en la institucion correspondiente."))
+        self.assertTrue(texto.endswith(f"Recuerda: {TRAMITE}"))
 
     def test_documento_viejo_con_aviso_medico(self):
         texto = _texto_documento({"resumen": "Receta.", "pasos": [], "aviso_medico": "No reemplaza al medico."})
@@ -107,7 +110,7 @@ class TestNormalizarAnalisis(unittest.TestCase):
         r = normalizar_analisis({"categoria": "Trámite", "tipo_documento": "Recibo", "resumen": "r", "pasos": ["Pagar"]})
         self.assertEqual(r["categoria"], "tramite")
         self.assertFalse(r["requiere_verificacion"])
-        self.assertIn("institucion", r["aviso"])
+        self.assertEqual(r["aviso"], TRAMITE)
         self.assertNotIn("aviso_medico", r)
 
     def test_categoria_desconocida_es_otro(self):
@@ -328,6 +331,59 @@ class TestFormulario(unittest.TestCase):
         doc = self._form(["Campo 'NSS': escribe tu número de seguro social, está en tu carnet del INSS."])
         self.assertTrue(_texto_documento(doc).endswith(
             "Recuerda: Revisa todo antes de enviar o entregar el formulario."))
+
+
+ALARMA = "Señales de alarma, busca atención médica de inmediato si:"
+
+
+class TestSenalesAlarma(unittest.TestCase):
+    def test_siempre_en_el_aviso_aunque_falten_en_los_pasos(self):
+        # Real failure: with 9 indications and an 8-step limit the urgency step was dropped.
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "pasos": ["Tomar Losartan 50 mg.", "Cita de control en 1 mes."],
+            "senales_alarma": ["dolor de pecho", "presión arterial mayor a 180/110."],
+        })
+        self.assertEqual(r["aviso"], f"{SALUD} {ALARMA} dolor de pecho; presión arterial mayor a 180/110.")
+
+    def test_respaldo_desde_los_pasos_si_el_modelo_no_las_lista(self):
+        r = normalizar_analisis({"categoria": "salud", "senales_alarma": [],
+                                 "pasos": ["Tomar agua.", "Acudir a urgencias si dolor de pecho o TA > 180/110."]})
+        self.assertEqual(r["aviso"], f"{SALUD} {ALARMA} dolor de pecho o TA > 180/110.")
+        self.assertEqual(r["pasos"][1], "Acudir a urgencias si dolor de pecho o TA > 180/110.")  # step stays
+
+    def test_sin_senales_no_hay_seccion_de_alarma(self):
+        r = normalizar_analisis({"categoria": "tramite",
+                                 "pasos": ["Pagar antes del 15/12/2026.", "No suspendas el tramite de inmediato."]})
+        self.assertEqual(r["aviso"], TRAMITE)
+
+    def test_sin_duplicados(self):
+        r = normalizar_analisis({"categoria": "salud", "senales_alarma": ["fiebre", "fiebre."]})
+        self.assertEqual(r["aviso"], f"{SALUD} {ALARMA} fiebre.")
+
+    def test_formulario_mantiene_su_aviso_y_agrega_alarma(self):
+        r = normalizar_analisis({"categoria": "formulario", "senales_alarma": ["sangrado"]})
+        self.assertEqual(r["aviso"], f"Revisa todo antes de enviar o entregar el formulario. {ALARMA} sangrado.")
+
+    def test_senal_sin_la_accion(self):
+        # Real cases: the model repeated the action inside the sign despite the prompt.
+        r = normalizar_analisis({"categoria": "salud", "senales_alarma": [
+            "si siente dolor de pecho", "acuda a urgencias si dolor de pecho o TA > 180/110.",
+            "Acude a urgencias si tienes fiebre alta", "dolor de cabeza si caminas", "Dolor de pecho"]})
+        self.assertEqual(r["aviso"], f"{SALUD} {ALARMA} siente dolor de pecho; dolor de pecho o TA > 180/110; "
+                                     "tienes fiebre alta; dolor de cabeza si caminas; dolor de pecho.")
+
+    def test_aviso_del_modelo_se_ignora(self):
+        # Real cases: a prescription got the form text or the tramite text ("confirmar los montos y fechas").
+        for copiado in ("Revisa todo antes de enviar o entregar el formulario.",
+                        "Recuerda confirmar los montos y fechas directamente en la institución correspondiente."):
+            r = normalizar_analisis({"categoria": "salud", "aviso": copiado, "senales_alarma": ["TA > 180/110"]})
+            self.assertEqual(r["aviso"], f"{SALUD} {ALARMA} TA > 180/110.")
+
+    def test_audio_lee_las_senales(self):
+        doc = normalizar_analisis({"categoria": "salud", "resumen": "Receta.", "pasos": ["Tomar agua."],
+                                   "senales_alarma": ["dolor de pecho"]})
+        self.assertEqual(_texto_documento(doc), f"Receta. Paso 1: Tomar agua. Recuerda: {SALUD} {ALARMA} dolor de pecho.")
 
 
 class TestCompatDocumento(unittest.TestCase):

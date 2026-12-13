@@ -70,12 +70,18 @@ _DATO_PRIVADO_RE = re.compile(
 PREFIJO_NO_SE_LEE = "⚠️ No se lee bien:"
 _NO_SE_LEE_RE = re.compile(r"^\W*no se lee bien\s*[:\-.,]?\s*", re.IGNORECASE)
 AVISO_POR_DEFECTO = {
-    "salud": "Esta informacion no sustituye la consulta con un profesional de salud.",
-    "tramite": "Confirma los requisitos, montos y fechas directamente en la institucion correspondiente.",
+    "salud": "Esta información no sustituye la consulta con un profesional de salud.",
+    "tramite": "Confirma los requisitos, montos y fechas directamente en la institución correspondiente.",
     "formulario": AVISO_FORMULARIO,
-    "otro": "Si tienes dudas sobre este documento, consultalo con la persona o institucion que lo emitio.",
+    "otro": "Si tienes dudas sobre este documento, consúltalo con la persona o institución que lo emitió.",
 }
 MAX_CIERRE_AUDIO = 200  # the closing sentence of the audio stays short
+ENCABEZADO_ALARMA = "Señales de alarma, busca atención médica de inmediato si:"
+MAX_ALARMA_AUDIO = 400  # the alarm part of the audio closing is never cut to the short-closing limit
+# Steps that talk about urgent care; used when the model leaves senales_alarma empty (accents stripped).
+_PASO_URGENCIA_RE = re.compile(r"urgencia|emergencia")
+# Words that mean "go get help" at the start of an alarm sign, before its "si ..." condition (accents stripped).
+_ACCION_AYUDA_RE = re.compile(r"urgencia|emergencia|medic|doctor|hospital|acud|llam|busca|\bve\b|\bir\b|regres|consulta")
 AVISO_RESUMEN_VERIFICAR = (
     "Atencion: parte de este documento no se lee bien. Los datos marcados pueden estar equivocados; "
     "confirmalos antes de seguirlos."
@@ -105,10 +111,9 @@ palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encont
 encuentra la persona ese dato", "privado": true o false}],
   "resumen": "explicacion en espanol muy sencillo (nivel primaria), 2 a 4 frases, sin tecnicismos",
   "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
-  "aviso": "si es salud: recordatorio breve de que esto no sustituye la consulta con un profesional de salud, \
-mas cualquier senal de alarma relevante. Si es tramite: recordar confirmar requisitos, montos y fechas directamente \
-en la institucion correspondiente. Si es formulario: "Revisa todo antes de enviar o entregar el formulario.",
-  "requiere_verificacion": true o false
+  "requiere_verificacion": true o false,
+  "senales_alarma": ["cada situacion en la que el documento dice buscar ayuda medica urgente (ir a urgencias, llamar \
+al medico de inmediato), escrita con las palabras del documento y sin la accion: solo la condicion"]
 }
 Reglas:
 1. Usa "categoria": "otro" y "pasos": [] SOLO si la imagen no es un documento o no se puede leer; explicalo en "resumen". \
@@ -141,7 +146,10 @@ cada campo. "que_escribir" nunca lleva valores de ejemplo inventados.
 9. Usa el pais, la moneda y los nombres de instituciones tal como aparecen en el documento (moneda, \
 siglas de instituciones, nombres de oficinas). Si el documento no dice el pais, no asumas ninguno ni conviertas monedas: copia la moneda tal como esta escrita.
 10. Escribe en espanol neutro y trata a la persona de "tu" en todo el texto (toma, paga, acude, revisa; nunca \
-tome, pague, acuda, revise, ni voseo como toma vos o pagá), sin modismos ni palabras de un solo pais."""
+tome, pague, acuda, revise, ni voseo como toma vos o pagá), sin modismos ni palabras de un solo pais.
+11. En "senales_alarma" incluye TODAS las senales de alarma o urgencia que el documento menciona, aunque tambien \
+esten en los pasos o en el aviso. Si el documento no menciona ninguna, deja []. No inventes senales que no esten \
+escritas."""
 
 
 class BadRequest(Exception):
@@ -413,6 +421,36 @@ def juntar_sobrantes(pasos, limite):
     return list(pasos[: limite - 1]) + [" ".join(pasos[limite - 1 :])]
 
 
+def limpiar_senal(senal):
+    """Keep only the condition: "Acude a urgencias si tienes dolor de pecho" -> "tienes dolor de pecho".
+
+    The text before "si" is removed only when it is a call for help, so "dolor de pecho si caminas" stays intact.
+    """
+    senal = str(senal).strip().rstrip(".;")
+    m = re.match(r"^(.*?)\bsi\s+(.+)$", senal, flags=re.IGNORECASE)
+    if m and (not m.group(1).strip() or _ACCION_AYUDA_RE.search(_sin_acentos(m.group(1)))):
+        senal = m.group(2).strip()
+    return senal
+
+
+def senales_de_alarma(data, pasos):
+    """Alarm signs from the model's internal field, or recovered from steps that mention urgent care."""
+    senales = [str(x) for x in (data.get("senales_alarma") or []) if str(x).strip()]
+    if not senales:
+        senales = [p for p in pasos if _PASO_URGENCIA_RE.search(_sin_acentos(p))]
+    senales = [normalizar_frecuencias(limpiar_senal(x)) for x in senales]
+    # They follow a colon: "Dolor de pecho" -> "dolor de pecho" (acronyms such as "TA" stay as they are).
+    senales = [x[0].lower() + x[1:] if len(x) > 1 and not x[:2].isupper() else x for x in senales]
+    return list(dict.fromkeys(x for x in senales if x))  # unique, in order
+
+
+def agregar_alarma(aviso, senales):
+    """Always end 'aviso' with the alarm signs, even if the model already mentioned them in other words."""
+    if not senales:
+        return aviso
+    return f"{aviso.rstrip()} {ENCABEZADO_ALARMA} {'; '.join(senales)}.".strip()
+
+
 def normalizar_analisis(data):
     """Enforce the response contract in code: the model does not always follow the format exactly."""
     categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
@@ -437,10 +475,9 @@ def normalizar_analisis(data):
         if categoria == "formulario":
             p = nota_dato_privado(p)
         pasos.append(p)
-    if categoria == "formulario":
-        aviso = AVISO_FORMULARIO  # fixed text for forms, whatever the model wrote
-    else:
-        aviso = str(data.get("aviso") or data.get("aviso_medico") or AVISO_POR_DEFECTO[categoria])  # old: aviso_medico
+    # Built in code, never taken from the model: it copied one category's template into another
+    # ("Revisa todo antes de enviar el formulario" or "confirmar los montos" on a prescription).
+    aviso = AVISO_POR_DEFECTO[categoria]
     dudosos = [d for d in (data.get("datos_clave") or []) if isinstance(d, dict) and dato_dudoso(d)]
     if dudosos:
         pasos, sueltos = marcar_pasos_dudosos(pasos, dudosos, categoria)
@@ -448,6 +485,8 @@ def normalizar_analisis(data):
             pasos.insert(0, sueltos)
         elif sueltos:  # never drop a real step (the last one is often the alarm sign) to fit the warning
             aviso = f"{sueltos} {aviso}"
+    # Alarm signs are guaranteed in 'aviso': the model sometimes drops them from the steps to fit the limit.
+    aviso = agregar_alarma(aviso, senales_de_alarma(data, pasos))
     requiere = (
         _es_verdadero(data.get("requiere_verificacion"))
         or bool(dudosos)
@@ -592,15 +631,21 @@ def limpiar_texto(texto):
 
 
 def _cierre_audio(doc):
-    """Only the first sentence of 'aviso', so the audio ends with a short reminder, not the full warning."""
+    """First sentence of 'aviso' as a short reminder, plus the alarm signs, which are always read."""
     aviso = str(doc.get("aviso") or AVISO_POR_DEFECTO.get(doc.get("categoria"), AVISO_POR_DEFECTO["otro"]))
-    primera = re.split(r"(?<=[.!?])\s", aviso.strip(), maxsplit=1)[0]
+    aviso, _, alarma = aviso.partition(ENCABEZADO_ALARMA)
+    aviso = aviso.strip() or AVISO_POR_DEFECTO.get(doc.get("categoria"), AVISO_POR_DEFECTO["otro"])
+    primera = re.split(r"(?<=[.!?])\s", aviso, maxsplit=1)[0]
     if len(primera) > MAX_CIERRE_AUDIO:
         primera = primera[:MAX_CIERRE_AUDIO].rsplit(" ", 1)[0] + "."
     # The model often starts the warning with "Recuerda"/"Recuerde" already; avoid "Recuerda: Recuerde ...".
-    if _sin_acentos(primera).startswith("recuerd"):
-        return primera
-    return f"Recuerda: {primera}"
+    cierre = primera if _sin_acentos(primera).startswith("recuerd") else f"Recuerda: {primera}"
+    alarma = alarma.strip()
+    if alarma:
+        if len(alarma) > MAX_ALARMA_AUDIO:
+            alarma = alarma[:MAX_ALARMA_AUDIO].rsplit(" ", 1)[0] + "."
+        cierre = f"{cierre} {ENCABEZADO_ALARMA} {alarma}"
+    return cierre
 
 
 def _texto_documento(doc):

@@ -49,8 +49,12 @@ Reglas que se aplican en código (`normalizar_analisis` en `backend/src/app.py`)
     está el dato: documento de identidad (cédula, DNI, INE), carnet del seguro social (INSS, IMSS, IESS), recibo de luz
     (NIS), recibo de agua, libreta o estado de cuenta del banco.
   - `aviso` fijo: "Revisa todo antes de enviar o entregar el formulario." Nova nunca sugiere datos de la persona.
-- Categoría válida (`salud`, `tramite`, `formulario` u `otro`), máximo 8 pasos (10 en formularios) y un `aviso` por
-  defecto según la categoría.
+- **Aviso y señales de alarma:** el `aviso` lo arma el código, nunca el modelo (Nova copiaba la plantilla de una
+  categoría en otra, p. ej. "confirma los montos y fechas" en una receta). Es el texto fijo de la categoría y, si el
+  documento menciona señales de alarma, **siempre** termina con "Señales de alarma, busca atención médica de inmediato
+  si: …". Nova las devuelve en un campo interno `senales_alarma`; si lo deja vacío, el código las saca de los pasos que
+  hablan de urgencias o emergencias. Así no se pierden aunque no quepan en los 8 pasos, y el audio siempre las lee.
+- Categoría válida (`salud`, `tramite`, `formulario` u `otro`) y máximo 8 pasos (10 en formularios).
 
 Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven con la forma nueva:
 `aviso`, `categoria: "salud"` y `requiere_verificacion: false`.
@@ -79,27 +83,51 @@ Response `201`:
 | `tipo_documento` | p. ej. `"Receta medica"`, `"Recibo de energia electrica"` |
 | `resumen` | explicación en lenguaje simple |
 | `pasos` | hasta 8 acciones (10 en formularios, un campo por paso); las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
-| `aviso` | salud: no sustituye la consulta médica; trámite: confirmar requisitos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario." |
+| `aviso` | texto fijo por categoría (salud: no sustituye la consulta médica; trámite: confirmar requisitos, montos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario.") + señales de alarma del documento, si las hay |
 | `requiere_verificacion` | `true` si algo no se leyó con seguridad |
 
 Trámite (recibo de luz ficticio de Managua, Nicaragua; por eso el monto en córdobas `C$`):
 
 ```json
 {
-  "session_id": "sesion-latam",
-  "doc_id": "a0fc1e5b-6034-49e0-a00f-eff9c0a05e88",
-  "s3_key": "documentos/sesion-latam/a0fc1e5b-6034-49e0-a00f-eff9c0a05e88.jpeg",
+  "session_id": "sesion-alarma",
+  "doc_id": "68d68826-e7e5-492d-9c8f-243177242f06",
+  "s3_key": "documentos/sesion-alarma/68d68826-e7e5-492d-9c8f-243177242f06.jpeg",
   "categoria": "tramite",
   "tipo_documento": "Recibo de energia electrica",
-  "resumen": "Este es tu recibo de energia electrica para el periodo de noviembre 2026. Debes pagar C$ 850.00 antes del 15 de diciembre 2026. Si no pagas, tu servicio se cortara el 22 de diciembre 2026.",
+  "resumen": "Este es un recibo de energia electrica para el cliente Jose Antonio Martinez. El recibo muestra el consumo de electricidad, los cargos asociados y el monto total a pagar. La fecha limite de pago es el 15 de diciembre de 2026 y el corte por falta de pago es el 22 de diciembre de 2026.",
   "pasos": [
-    "Paga C$ 850.00 antes del 15/12/2026 para evitar que se corte el servicio el 22/12/2026.",
-    "Puedes pagar en sucursales, agentes autorizados o banco en linea."
+    "Verifica el consumo de electricidad y los cargos detallados en el recibo.",
+    "Paga el monto total de C$ 850.00 antes del 15 de diciembre de 2026.",
+    "En caso de no pagar a tiempo, el servicio sera cortado el 22 de diciembre de 2026."
   ],
-  "aviso": "Recuerda confirmar los montos y fechas directamente en la institucion correspondiente.",
+  "aviso": "Confirma los requisitos, montos y fechas directamente en la institución correspondiente.",
   "requiere_verificacion": false,
   "pasos_completados": [],
-  "creado_en": "2026-12-13T07:18:47.985263+00:00"
+  "creado_en": "2026-12-13T07:28:49.880718+00:00"
+}
+```
+
+Salud (receta impresa ficticia con una señal de alarma; la señal está garantizada en `aviso` aunque no quepa en los
+8 pasos):
+
+```json
+{
+  "categoria": "salud",
+  "tipo_documento": "Receta medica",
+  "resumen": "Este documento es una receta medica para Maria Gonzalez, de 67 años, con hipertension arterial y diabetes tipo 2. Incluye tres medicamentos con sus frecuencias y unas indicaciones para su cuidado.",
+  "pasos": [
+    "Toma 1 tableta de Losartan 50 mg 1 vez al día (cada 24 horas) por la manana.",
+    "Toma 1 tableta de Metformina 850 mg 2 veces al día (cada 12 horas) con alimentos.",
+    "Toma 1 tableta de Paracetamol 500 mg 3 veces al día (cada 8 horas) en caso de dolor, pero no mas de 3 dias.",
+    "Manten una dieta baja en sal y azucares.",
+    "Camina 30 minutos diarios.",
+    "Realiza examenes de laboratorio para glucosa, HbA1c y perfil lipidico.",
+    "Controla tu tension arterial en casa y anota los resultados.",
+    "Acuda a un control medico en 1 mes con los resultados."
+  ],
+  "aviso": "Esta información no sustituye la consulta con un profesional de salud. Señales de alarma, busca atención médica de inmediato si: dolor de pecho; tension arterial > 180/110.",
+  "requiere_verificacion": false
 }
 ```
 
@@ -114,7 +142,7 @@ Receta manuscrita y borrosa (los nombres y dosis no se leen con seguridad):
     "⚠️ No se lee bien: \"1tab/8hsi dd0r\". Confirmalo con el farmaceutico.",
     "⚠️ No se lee bien: Tomar Amoxicilina 875mg 2 veces al día (cada 12 horas) durante 7 dias. (en el documento dice \"Amxclvnto 875mg\"; confirmalo con el farmaceutico)"
   ],
-  "aviso": "Recuerda que esta información no reemplaza la consulta con un profesional de salud...",
+  "aviso": "Esta información no sustituye la consulta con un profesional de salud.",
   "requiere_verificacion": true
 }
 ```
@@ -207,7 +235,7 @@ Acepta uno de estos dos bodies:
 ```
 
 - **Documento:** lee el resumen y luego "Paso 1: ...", "Paso 2: ...", y termina con la primera frase de `aviso`
-  (como máximo 200 caracteres). Se guarda en
+  (como máximo 200 caracteres) y, si las hay, las señales de alarma completas. Se guarda en
   `audio/{session_id}/{doc_id}.mp3`; si ya existe, se reutiliza sin volver a llamar a Polly.
 - **Texto libre:** se guarda en `audio/textos/{uuid}.mp3`.
 - En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly (el "⚠️" no se lee).
@@ -242,5 +270,5 @@ arreglo `ROUTES` de `deploy.sh`.
 ```bash
 cd backend
 ./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion   # prueba end-to-end contra el API
-python3 -m unittest discover -s tests                         # 49 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                         # 57 pruebas unitarias (requiere boto3)
 ```
