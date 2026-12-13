@@ -14,7 +14,7 @@ MODEL_ID=us.amazon.nova-lite-v1:0
 THROTTLE_RATE=5
 THROTTLE_BURST=10
 # Routes wired to the Lambda. Add the rest here as they get implemented.
-ROUTES=("POST /documentos")
+ROUTES=("POST /documentos" "GET /documentos" "GET /documentos/{id}")
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$HERE/.build"

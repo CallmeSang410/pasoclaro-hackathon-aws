@@ -1,7 +1,9 @@
 """PasoClaro API - Lambda handler for API Gateway HTTP API (payload v2.0).
 
 Implemented routes:
-    POST /documentos  -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
+    POST /documentos                         -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
+    GET  /documentos?session_id=...          -> all documents of a session (DynamoDB Query)
+    GET  /documentos/{id}?session_id=...     -> one document + presigned image URL
 """
 
 import base64
@@ -14,6 +16,7 @@ import uuid
 from datetime import datetime, timezone
 
 import boto3
+from boto3.dynamodb.conditions import Key
 from botocore.config import Config
 
 BUCKET = os.environ["BUCKET_NAME"]
@@ -30,6 +33,7 @@ bedrock = boto3.client(
 )
 
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # Lambda sync payload limit is 6 MB (base64 adds ~33%)
+PRESIGNED_TTL = 900  # seconds the image URL returned by GET /documentos/{id} stays valid
 
 SYSTEM_PROMPT = """Eres un asistente que ayuda a personas sin formacion medica a entender documentos de salud \
 (recetas, ordenes de laboratorio, resultados, indicaciones de alta, citas, etc.).
@@ -184,8 +188,43 @@ def crear_documento(event):
     return _response(201, item)
 
 
+def _session_id_param(event):
+    session_id = ((event.get("queryStringParameters") or {}).get("session_id") or "").strip()
+    if not session_id:
+        raise BadRequest("Falta el parametro de query 'session_id'")
+    if len(session_id) > 128:
+        raise BadRequest("'session_id' demasiado largo (max 128)")
+    return session_id
+
+
+def listar_documentos(event):
+    session_id = _session_id_param(event)
+    # Paginator from the resource's client keeps native Python types and follows LastEvaluatedKey.
+    paginator = table.meta.client.get_paginator("query")
+    items = []
+    for page in paginator.paginate(TableName=TABLE, KeyConditionExpression=Key("session_id").eq(session_id)):
+        items.extend(page["Items"])
+    # doc_id is a random UUID, so sort by creation date (newest first) in code.
+    items.sort(key=lambda d: d.get("creado_en", ""), reverse=True)
+    return _response(200, {"session_id": session_id, "total": len(items), "documentos": items})
+
+
+def obtener_documento(event):
+    session_id = _session_id_param(event)
+    doc_id = (event.get("pathParameters") or {}).get("id", "")
+    item = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
+    if item is None:
+        return _response(404, {"error": "Documento no encontrado"})
+    item["imagen_url"] = s3.generate_presigned_url(
+        "get_object", Params={"Bucket": BUCKET, "Key": item["s3_key"]}, ExpiresIn=PRESIGNED_TTL
+    )
+    return _response(200, item)
+
+
 ROUTES = {
     "POST /documentos": crear_documento,
+    "GET /documentos": listar_documentos,
+    "GET /documentos/{id}": obtener_documento,
 }
 
 

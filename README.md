@@ -57,8 +57,30 @@ Response `201`:
 }
 ```
 
-Errores: `400` con `{"error": "..."}` si falta la imagen, no es base64 o el formato no es válido; `500` si falla
+Errores (todas las rutas): `400` con `{"error": "..."}` si falta la imagen, no es base64 o el formato no es válido; `500` si falla
 algo interno (el detalle queda en CloudWatch Logs `/aws/lambda/pasoclaro-api`); `429` si se supera el throttling.
+
+### `GET /documentos?session_id=...`
+
+Lista todos los documentos de una sesión (Query por la PK), del más reciente al más antiguo.
+
+```bash
+curl "$API/documentos?session_id=sesion-prueba"
+```
+
+Response `200`: `{"session_id": "sesion-prueba", "total": 2, "documentos": [ {...}, {...} ]}`. Cada documento
+tiene la misma forma que la respuesta de `POST /documentos`. Una sesión sin documentos devuelve `total: 0`.
+
+### `GET /documentos/{id}?session_id=...`
+
+Devuelve un documento. Hace falta `session_id` porque la clave de la tabla es `session_id` + `doc_id`.
+
+```bash
+curl "$API/documentos/10959511-dbfb-4698-b798-1cea0e0fdc26?session_id=sesion-prueba"
+```
+
+Response `200`: el documento más `imagen_url`, una URL prefirmada de S3 válida 15 minutos para mostrar la foto
+(el bucket es privado). `404` si no existe; `400` si falta `session_id`.
 
 ### Desplegar
 
