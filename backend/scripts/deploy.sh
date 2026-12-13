@@ -14,7 +14,7 @@ MODEL_ID=us.amazon.nova-lite-v1:0
 THROTTLE_RATE=5
 THROTTLE_BURST=10
 # Routes wired to the Lambda. Add the rest here as they get implemented.
-ROUTES=("POST /documentos" "GET /documentos" "GET /documentos/{id}" "PUT /documentos/{id}/progreso" "POST /audio")
+ROUTES=("POST /documentos" "GET /documentos" "GET /documentos/{id}" "PUT /documentos/{id}/progreso" "POST /audio" "POST /traducir")
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$HERE/.build"
@@ -43,7 +43,7 @@ if aws lambda get-function --function-name "$FN" >/dev/null 2>&1; then
     --zip-file "fileb://$BUILD/function.zip" >/dev/null
   aws lambda wait function-updated-v2 --function-name "$FN"
   aws lambda update-function-configuration --function-name "$FN" \
-    --timeout 29 --memory-size 512 --environment "$ENV" >/dev/null
+    --timeout 60 --memory-size 512 --environment "$ENV" >/dev/null
 else
   # Retry: a freshly created role can take a few seconds to be assumable by Lambda.
   for i in 1 2 3 4 5; do
@@ -51,7 +51,7 @@ else
         --runtime python3.13 --architectures arm64 \
         --handler app.handler --role "$ROLE_ARN" \
         --zip-file "fileb://$BUILD/function.zip" \
-        --timeout 29 --memory-size 512 --environment "$ENV" >/dev/null; then
+        --timeout 60 --memory-size 512 --environment "$ENV" >/dev/null; then
       break
     fi
     echo "   create-function failed (attempt $i), retrying in 10s..."; sleep 10

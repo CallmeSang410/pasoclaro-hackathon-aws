@@ -6,8 +6,9 @@ Implemented routes:
     GET  /documentos/{id}?session_id=...     -> one document + presigned image URL
     PUT  /documentos/{id}/progreso?session_id=...  -> mark completed steps (UpdateItem)
     POST /audio                              -> Polly (standard: Lupe "es", Joanna "en") mp3 of a document or text
+    POST /traducir                           -> Bedrock Nova Lite translation ("es" | "en") with DynamoDB cache
 
-POST /documentos and POST /audio (free text) accept "idioma": "es" (default) | "en".
+POST /documentos, POST /audio and POST /traducir accept "idioma" / "idioma_destino": "es" | "en".
 """
 
 import base64
@@ -254,6 +255,24 @@ INSTRUCCION_USUARIO = {
     ),
 }
 
+TRANSLATE_SYSTEM_PROMPT = """Eres PasoClaro. Traduce el contenido de una guia de documento ya procesada para adultos mayores \
+y personas con baja vision. Responde UNICAMENTE con un objeto JSON valido, sin texto adicional ni bloques de codigo, \
+con exactamente estas claves:
+{
+  "tipo_documento": "string",
+  "resumen": "string",
+  "pasos": ["string", "..."],
+  "aviso": "string"
+}
+Reglas:
+1. Si el idioma destino es "en", escribe todo en ingles sencillo (nivel primaria), tratando al usuario de "you". \
+Convierte "⚠️ No se lee bien:" en "⚠️ Hard to read:" y frecuencias como "2 times a day (every 12 hours)".
+2. Si el idioma destino es "es", escribe todo en espanol neutro sencillo (nivel primaria), tratando al usuario de "tu". \
+Convierte "⚠️ Hard to read:" en "⚠️ No se lee bien:" y frecuencias como "2 veces al día (cada 12 horas)".
+3. Conserva EXACTAMENTE el mismo numero y orden de elementos en "pasos". No agregues ni quites pasos.
+4. NUNCA traduzcas ni alteres nombres propios de medicamentos, dosis, montos con su moneda (p. ej. C$ 850.00), \
+fechas, siglas o nombres de instituciones ni nombres de campos de formularios entre comillas."""
+
 
 class BadRequest(Exception):
     pass
@@ -385,6 +404,51 @@ def _analyze_with_nova(img, fmt, idioma="es"):
     )
     text = "".join(c.get("text", "") for c in resp["output"]["message"]["content"])
     return normalizar_analisis(_extract_json(text), idioma)
+
+
+def _translate_with_nova(tipo_documento, resumen, pasos, aviso, idioma_destino):
+    """Translate simplified document fields via Bedrock Nova Lite while preserving steps and copied values."""
+    payload = {
+        "idioma_destino": idioma_destino,
+        "tipo_documento": str(tipo_documento or ""),
+        "resumen": str(resumen or ""),
+        "pasos": [str(p) for p in (pasos or [])],
+        "aviso": str(aviso or ""),
+    }
+    resp = bedrock.converse(
+        modelId=MODEL_ID,
+        system=[{"text": TRANSLATE_SYSTEM_PROMPT}],
+        messages=[
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "text": (
+                            f"Traduce este JSON al idioma '{idioma_destino}' siguiendo todas las reglas:\n"
+                            + json.dumps(payload, ensure_ascii=False)
+                        )
+                    }
+                ],
+            }
+        ],
+        inferenceConfig={"maxTokens": 1500, "temperature": 0},
+    )
+    text = "".join(c.get("text", "") for c in resp["output"]["message"]["content"])
+    data = _extract_json(text)
+    raw_pasos = data.get("pasos")
+    if not isinstance(raw_pasos, list):
+        raise ValueError("El modelo no devolvio una lista en 'pasos'")
+    prefijo = TEXTOS[idioma_destino]["prefijo_no_se_lee"]
+    pasos_out = [
+        normalizar_frecuencias(_NO_SE_LEE_RE.sub(f"{prefijo} ", str(p).strip(), count=1), idioma_destino)
+        for p in raw_pasos
+    ]
+    return {
+        "tipo_documento": str(data.get("tipo_documento") or payload["tipo_documento"]),
+        "resumen": normalizar_frecuencias(str(data.get("resumen") or payload["resumen"]), idioma_destino),
+        "pasos": pasos_out,
+        "aviso": str(data.get("aviso") or payload["aviso"]),
+    }
 
 
 def _es_verdadero(valor):
@@ -886,16 +950,39 @@ def generar_audio(event):
         session_id, doc_id = str(body.get("session_id") or ""), str(body.get("doc_id") or "")
         if not session_id or not doc_id:
             raise BadRequest("Para audio de documento se necesitan 'session_id' y 'doc_id'")
-        s3_key = f"audio/{session_id}/{doc_id}.mp3"
-        if _s3_existe(s3_key):
-            reutilizado = True  # already synthesized: skip Polly
+        idioma_req = idioma_param(body["idioma"]) if "idioma" in body and body["idioma"] is not None else None
+        if idioma_req is None:
+            s3_key = f"audio/{session_id}/{doc_id}.mp3"
+            if _s3_existe(s3_key):
+                reutilizado = True  # already synthesized: skip Polly
+            else:
+                doc = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
+                if doc is None:
+                    return _response(404, {"error": "Documento no encontrado"})
+                doc = compat_documento(doc)
+                idioma = doc["idioma"]  # the voice follows the document's language
+                texto = limpiar_texto(_texto_documento(doc))
         else:
             doc = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
             if doc is None:
                 return _response(404, {"error": "Documento no encontrado"})
             doc = compat_documento(doc)
-            idioma = doc["idioma"]  # the voice follows the document's language
-            texto = limpiar_texto(_texto_documento(doc))
+            if idioma_req == doc["idioma"]:
+                s3_key = f"audio/{session_id}/{doc_id}.mp3"
+                doc_audio = doc
+            else:
+                trad = (doc.get("traducciones") or {}).get(idioma_req)
+                if not isinstance(trad, dict):
+                    raise BadRequest(
+                        f"El documento no tiene traduccion a '{idioma_req}'; llama primero a POST /traducir"
+                    )
+                s3_key = f"audio/{session_id}/{doc_id}_{idioma_req}.mp3"
+                doc_audio = {**doc, **trad, "idioma": idioma_req}
+            if _s3_existe(s3_key):
+                reutilizado = True
+            else:
+                idioma = idioma_req
+                texto = limpiar_texto(_texto_documento(doc_audio))
     elif "texto" in body:
         idioma = idioma_param(body.get("idioma"))
         texto = limpiar_texto(body["texto"])
@@ -918,12 +1005,103 @@ def generar_audio(event):
     return _response(200, {"audio_url": url, "reutilizado": reutilizado})
 
 
+def traducir_documento(event):
+    """Translate a stored document (cached in DynamoDB) or direct payload via Bedrock Nova Lite."""
+    body = _parse_body(event)
+    idioma_raw = body.get("idioma_destino") if "idioma_destino" in body else body.get("idioma")
+    if idioma_raw is None:
+        raise BadRequest("Falta 'idioma_destino' ('es' o 'en')")
+    idioma_destino = idioma_param(idioma_raw)
+
+    if body.get("doc_id") or body.get("session_id"):
+        session_id, doc_id = str(body.get("session_id") or ""), str(body.get("doc_id") or "")
+        if not session_id or not doc_id:
+            raise BadRequest("Para traducir un documento se necesitan 'session_id' y 'doc_id'")
+        doc = table.get_item(Key={"session_id": session_id, "doc_id": doc_id}).get("Item")
+        if doc is None:
+            return _response(404, {"error": "Documento no encontrado"})
+        doc = compat_documento(doc)
+        if doc["idioma"] == idioma_destino:
+            return _response(
+                200,
+                {
+                    "session_id": session_id,
+                    "doc_id": doc_id,
+                    "idioma": idioma_destino,
+                    "tipo_documento": doc.get("tipo_documento", ""),
+                    "resumen": doc.get("resumen", ""),
+                    "pasos": doc.get("pasos", []),
+                    "aviso": doc.get("aviso", ""),
+                    "reutilizado": True,
+                },
+            )
+        traducciones = dict(doc.get("traducciones") or {})
+        cached = traducciones.get(idioma_destino)
+        if isinstance(cached, dict):
+            return _response(
+                200,
+                {
+                    "session_id": session_id,
+                    "doc_id": doc_id,
+                    "idioma": idioma_destino,
+                    "tipo_documento": cached.get("tipo_documento", ""),
+                    "resumen": cached.get("resumen", ""),
+                    "pasos": cached.get("pasos", []),
+                    "aviso": cached.get("aviso", ""),
+                    "reutilizado": True,
+                },
+            )
+        traducido = _translate_with_nova(
+            doc.get("tipo_documento", ""),
+            doc.get("resumen", ""),
+            doc.get("pasos", []),
+            doc.get("aviso", ""),
+            idioma_destino,
+        )
+        traducciones[idioma_destino] = traducido
+        try:
+            table.update_item(
+                Key={"session_id": session_id, "doc_id": doc_id},
+                UpdateExpression="SET traducciones = :tr, actualizado_en = :t",
+                ConditionExpression="attribute_exists(doc_id)",
+                ExpressionAttributeValues={":tr": traducciones, ":t": datetime.now(timezone.utc).isoformat()},
+            )
+        except table.meta.client.exceptions.ConditionalCheckFailedException:
+            return _response(404, {"error": "Documento no encontrado"})
+        return _response(
+            200,
+            {"session_id": session_id, "doc_id": doc_id, "idioma": idioma_destino, **traducido, "reutilizado": False},
+        )
+
+    if any(k in body for k in ("pasos", "resumen", "texto")):
+        if "texto" in body and "resumen" not in body and "pasos" not in body:
+            texto = str(body.get("texto") or "").strip()
+            if not texto:
+                raise BadRequest("El texto esta vacio")
+            traducido = _translate_with_nova("", texto, [], "", idioma_destino)
+            return _response(200, {"idioma": idioma_destino, "texto": traducido["resumen"], "reutilizado": False})
+        pasos_in = body.get("pasos") or []
+        if not isinstance(pasos_in, list):
+            raise BadRequest("'pasos' debe ser una lista")
+        traducido = _translate_with_nova(
+            body.get("tipo_documento", ""),
+            body.get("resumen", ""),
+            [str(p) for p in pasos_in],
+            body.get("aviso", ""),
+            idioma_destino,
+        )
+        return _response(200, {"idioma": idioma_destino, **traducido, "reutilizado": False})
+
+    raise BadRequest("Manda {'session_id','doc_id','idioma_destino'} o {'pasos'/'resumen'/'texto','idioma_destino'}")
+
+
 ROUTES = {
     "POST /documentos": crear_documento,
     "GET /documentos": listar_documentos,
     "GET /documentos/{id}": obtener_documento,
     "PUT /documentos/{id}/progreso": actualizar_progreso,
     "POST /audio": generar_audio,
+    "POST /traducir": traducir_documento,
 }
 
 

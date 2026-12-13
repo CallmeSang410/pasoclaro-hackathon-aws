@@ -21,11 +21,13 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 | Pieza | Recurso |
 |---|---|
 | API | API Gateway HTTP API `pasoclaro-api` (CORS abierto, throttling 5 req/s, ráfaga 10) |
-| Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 29 s |
+| Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 60 s (integración API 29 s) |
 | Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
 | Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, on-demand) |
-| IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen) |
+| IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen y traducción bajo demanda en `POST /traducir`) |
 | Voz | Polly, engine `standard`: voz `Lupe` en español y `Joanna` en inglés (mp3 en S3 bajo `audio/`) |
+
+> **Nota sobre Free Tier:** la política SCP del proyecto restringe `textract:*` y `translate:*`, por lo que `us.amazon.nova-lite-v1:0` realiza de forma unificada la lectura multimodal de imágenes y la traducción simplificada (`POST /traducir`) manteniendo todas las reglas de claridad y sin inventar datos.
 
 Flujo de `POST /documentos`: foto en base64 → se guarda en S3 → Nova Lite la lee y devuelve JSON → el código
 aplica las reglas que el modelo no cumple siempre → se guarda en DynamoDB → se responde al cliente.
@@ -275,10 +277,10 @@ Acepta uno de estos dos bodies:
 { "texto": "Remember to take your pill at 8.", "idioma": "en" }
 ```
 
-- **Documento:** usa la voz del idioma del documento. Lee el resumen y luego "Paso 1: ..." ("Step 1: ..." en inglés),
+- **Documento:** usa la voz del idioma del documento (o el `idioma` solicitado si ya existe traducción guardada en `POST /traducir`). Lee el resumen y luego "Paso 1: ..." ("Step 1: ..." en inglés),
   y termina con la primera frase de `aviso`
   (como máximo 200 caracteres) y, si las hay, las señales de alarma completas. Se guarda en
-  `audio/{session_id}/{doc_id}.mp3`; si ya existe, se reutiliza sin volver a llamar a Polly.
+  `audio/{session_id}/{doc_id}.mp3` (o `audio/{session_id}/{doc_id}_{idioma}.mp3` para traducciones); si ya existe, se reutiliza sin volver a llamar a Polly.
 - **Texto libre:** acepta `idioma` (`"es"` por defecto o `"en"`; otro valor da `400`) y se guarda en
   `audio/textos/{uuid}.mp3`.
 - En los dos casos se quitan el markdown y los emojis antes de mandar el texto a Polly (el "⚠️" no se lee).
@@ -292,9 +294,32 @@ Response `200`:
 Errores: `400` si el body no trae ni documento ni texto, si falta `session_id` o `doc_id`, si el texto queda vacío
 después de limpiarlo o si pasa de 3000 caracteres; `404` si el documento no existe.
 
+### `POST /traducir`
+
+Traduce un documento guardado (guardando la traducción en caché en DynamoDB bajo `traducciones`) o un contenido enviado directamente (`pasos`/`resumen` o `texto`) a `"es"` o `"en"` mediante Bedrock Nova Lite, conservando nombres de medicamentos, dosis, montos, fechas e instituciones.
+
+```json
+{ "session_id": "sesion-prueba", "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26", "idioma_destino": "en" }
+```
+
+Response `200`:
+
+```json
+{
+  "session_id": "sesion-prueba",
+  "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26",
+  "idioma": "en",
+  "tipo_documento": "Medical Prescription",
+  "resumen": "...",
+  "pasos": ["..."],
+  "aviso": "...",
+  "reutilizado": false
+}
+```
+
 ### Desplegar
 
-Requisitos: AWS CLI v2 con credenciales de la cuenta, `zip` y `bash`.
+Requisitos: AWS CLI v2 con credenciales del proyecto, `zip` y `bash`.
 
 ```bash
 cd backend
@@ -312,7 +337,22 @@ arreglo `ROUTES` de `deploy.sh`.
 
 ```bash
 cd backend
-./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion      # prueba end-to-end contra el API (español)
-./scripts/test_post_documentos.sh ruta/a/foto.jpg mi-sesion en   # lo mismo con "idioma": "en"
-python3 -m unittest discover -s tests                            # 82 pruebas unitarias (requiere boto3)
+./scripts/test_post_documentos.sh ../docs/ejemplos/receta-nicaragua.png mi-sesion      # prueba end-to-end contra el API (español)
+./scripts/test_post_documentos.sh ../docs/ejemplos/recibo-luz-nicaragua.png mi-sesion   # recibo eléctrico nicaragüense ficticio
+python3 -m unittest discover -s tests                                                   # 91 pruebas unitarias (requiere boto3)
 ```
+
+Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas están en `docs/ejemplos/`.
+
+## Frontend (`/frontend`) y AWS Amplify
+
+Interfaz web en HTML, CSS y JavaScript puro (sin React ni compilación), diseñada para adultos mayores y personas con baja visión:
+
+- Compresión automática de fotos en el navegador (`~1 MB` JPEG) antes de enviar a `POST /documentos`.
+- Navegación guiada **paso por paso** (o lista completa), lectura en voz alta con Amazon Polly (`POST /audio`), traducción español/inglés (`POST /traducir`) y vista de foto original (`GET /documentos/{id}`).
+- Progreso persistente en DynamoDB (`PUT /documentos/{id}/progreso`) sin login (`session_id` aleatorio en `localStorage`) e historial en **Mis documentos** (`GET /documentos`).
+- Controles de accesibilidad: **Texto extra grande** y **Alto contraste**.
+
+Para publicar en **AWS Amplify Hosting** mediante subida manual:
+1. Usa el archivo `pasoclaro-frontend-amplify.zip` ubicado en la raíz del repositorio (contiene `index.html`, `styles.css` y `app.js` en la raíz del `.zip`).
+2. En la consola de AWS Amplify (`us-east-2`), elige **Deploy without Git** → sube `pasoclaro-frontend-amplify.zip` y guarda la URL pública generada.
