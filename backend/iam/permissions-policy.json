@@ -5,19 +5,19 @@
       "Sid": "Logs",
       "Effect": "Allow",
       "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
-      "Resource": "arn:aws:logs:us-east-2:018702068663:log-group:/aws/lambda/pasoclaro-api:*"
+      "Resource": "arn:aws:logs:<REGION>:<ACCOUNT_ID>:log-group:/aws/lambda/pasoclaro-api:*"
     },
     {
       "Sid": "S3Documentos",
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::pasoclaro-owen-018702068663/*"
+      "Resource": "arn:aws:s3:::<BUCKET_NAME>/*"
     },
     {
       "Sid": "S3ListAudioOnly",
       "Effect": "Allow",
       "Action": ["s3:ListBucket"],
-      "Resource": "arn:aws:s3:::pasoclaro-owen-018702068663",
+      "Resource": "arn:aws:s3:::<BUCKET_NAME>",
       "Condition": { "StringLike": { "s3:prefix": "audio/*" } }
     },
     {
@@ -30,13 +30,13 @@
         "dynamodb:UpdateItem",
         "dynamodb:DeleteItem"
       ],
-      "Resource": "arn:aws:dynamodb:us-east-2:018702068663:table/PasoClaro"
+      "Resource": "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/PasoClaro"
     },
     {
       "Sid": "BedrockNovaLiteProfile",
       "Effect": "Allow",
       "Action": ["bedrock:InvokeModel"],
-      "Resource": "arn:aws:bedrock:us-east-2:018702068663:inference-profile/us.amazon.nova-lite-v1:0"
+      "Resource": "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/us.amazon.nova-lite-v1:0"
     },
     {
       "Sid": "BedrockNovaLiteModelViaProfile",
@@ -45,7 +45,7 @@
       "Resource": "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0",
       "Condition": {
         "StringLike": {
-          "bedrock:InferenceProfileArn": "arn:aws:bedrock:us-east-2:018702068663:inference-profile/us.amazon.nova-lite-v1:0"
+          "bedrock:InferenceProfileArn": "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/us.amazon.nova-lite-v1:0"
         }
       }
     },

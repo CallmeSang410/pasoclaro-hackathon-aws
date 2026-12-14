@@ -2245,6 +2245,47 @@ html[data-theme="dark"] .step-card.is-active {
 }
 
 @media (max-width: 559px) {
+  /* Header must fit 390px phones: it used to overflow (settings button ended at x=421) and widen the page. */
+  .header-inner {
+    padding: 10px 12px;
+    gap: var(--space-1);
+    flex-wrap: wrap;
+  }
+
+  .header-left,
+  .header-controls {
+    min-width: 0;
+  }
+
+  .header-controls {
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
+  }
+
+  .brand-btn {
+    gap: 6px;
+  }
+
+  .brand-logo svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-name {
+    font-size: 1.25rem;
+  }
+
+  .ctrl-pill {
+    padding: 6px 8px;
+  }
+
+  /* Still available in Settings; on phones the header has no room for it. */
+  .google-header-btn {
+    display: none;
+  }
+
   .tour-card {
     padding: var(--space-2);
   }

@@ -17,9 +17,127 @@ si el documento no lo dice, y responde en español neutro (tuteo, sin voseo ni m
 (`"idioma": "en"`), aunque el documento esté en español. El equipo es de Nicaragua, por
 eso algunos documentos de prueba de este README son nicaragüenses (córdobas `C$`, INSS, NIS del recibo de luz).
 
+## Arquitectura
+
+![Arquitectura de ClarIA](docs/arquitectura.png)
+
+**Flujo de una foto:**
+
+1. La persona toma o sube una foto del documento desde el celular o la computadora.
+2. El frontend, publicado en **AWS Amplify Hosting**, reduce la foto a un máximo de 1800 px (JPEG) y la envía en base64 con `POST /documentos`.
+3. **Amazon API Gateway** (HTTP API) recibe la petición y llama a la función **AWS Lambda** `pasoclaro-api`.
+4. La Lambda guarda la foto en un bucket privado de **Amazon S3**.
+5. **Amazon Bedrock** con **Amazon Nova Lite** (`us.amazon.nova-lite-v1:0`) lee la imagen y devuelve un JSON con la categoría, el resumen, una explicación sencilla, los pasos y las señales de alarma.
+6. La Lambda aplica en código las reglas de `normalizar_analisis` (frecuencias, datos dudosos, avisos, pagos, formularios) y guarda el resultado en **Amazon DynamoDB**.
+7. Cuando la persona pide escuchar, `POST /audio` usa **Amazon Polly** para generar el MP3. El audio se guarda en S3 y se reutiliza si se vuelve a pedir.
+8. La respuesta vuelve por API Gateway al frontend: los pasos en JSON o una URL prefirmada del audio.
+9. La persona ve los pasos, los escucha, marca su progreso y puede traducirlos con `POST /traducir`, que también usa Nova Lite y guarda la traducción en DynamoDB.
+
+Todo el backend está en la región `us-east-2`.
+
+| Servicio | Para qué se usa | Por qué se eligió |
+|---|---|---|
+| **AWS Amplify Hosting** | Publica el frontend (HTML, CSS y JavaScript puro) con HTTPS. | Publicación sencilla desde un `.zip`, sin servidores que administrar. |
+| **Amazon API Gateway (HTTP API)** | Expone las rutas `/documentos`, `/documentos/{id}`, `/documentos/{id}/progreso`, `/audio` y `/traducir`, y maneja CORS. | Es la opción más económica de API Gateway y se integra directo con Lambda. |
+| **AWS Lambda** | Toda la lógica: validar la imagen, llamar a Bedrock y Polly, aplicar las reglas y leer o escribir en S3 y DynamoDB. | Serverless: solo cobra cuando alguien la usa y escala sola. Está en Python 3.13, arm64, con 512 MB. |
+| **Amazon Bedrock (Amazon Nova Lite)** | Lee la foto del documento (es multimodal) y traduce entre español e inglés. | Un solo modelo económico hace la lectura de la imagen y la traducción. No hizo falta un servicio de OCR aparte. |
+| **Amazon S3** | Guarda las fotos y los MP3 en un bucket privado. Las imágenes y los audios se entregan con URL prefirmadas que vencen. | Almacenamiento durable y barato; el bucket no es público. |
+| **Amazon DynamoDB** | Guarda cada documento por sesión (`session_id` + `doc_id`): resultado, pasos completados y traducciones en caché. Modo bajo demanda (`PAY_PER_REQUEST`). | Base NoSQL serverless con latencia de milisegundos que escala sola. |
+| **Amazon Polly** | Convierte los pasos en voz (motor estándar: Lupe en español, Joanna en inglés). | Voz clara para personas con poca visión; el motor estándar es el más económico de Polly. |
+
+---
+
+## Casos de uso
+
+*Los casos siguientes son ejemplos ficticios, pensados para mostrar cómo se usa ClarIA.*
+
+**1. Doña Rosa, 72 años, con su receta médica.**
+Doña Rosa sale de la consulta con una receta de tres medicamentos y letra pequeña. Su hija le toma una foto con ClarIA. La app le devuelve una explicación sencilla ("Esta receta es para controlar tu hipertensión…") y un paso por medicamento, con la dosis y la frecuencia escritas claro: "1 vez al día (cada 24 horas)". Doña Rosa toca el botón de escuchar para oír los pasos con la voz de Polly, marca cada toma como hecha y ve las señales de alarma que trae la receta.
+
+**2. Don Carlos, 65 años, con baja visión y un recibo de luz.**
+Don Carlos casi no distingue las letras del recibo. Sube la foto y activa la letra grande (A+). ClarIA le dice cuánto pagar, la fecha límite y qué pasa si no paga, en un primer paso armado por el código. Si prefiere escuchar, reproduce el audio completo, incluso a velocidad 0.8x.
+
+**3. Marta, 40 años, con un formulario o un trámite en línea.**
+Marta ayuda a su papá a llenar un formulario de registro. Toma una captura de pantalla y ClarIA le explica, campo por campo, qué escribir y en qué documento encontrar cada dato (cédula, carnet del seguro social, recibo de luz). En los campos de contraseña, PIN o datos bancarios le recuerda: "Escribe esto tú mismo, no lo compartas con nadie."
+
+---
+
+## Rendimiento y costo
+
+### Tiempos de respuesta medidos (13 de diciembre de 2026)
+
+Se usó una receta médica ficticia de prueba (JPEG de 1200 × 1600 px, unos 177 KB después de la compresión que hace el frontend). Las llamadas se hicieron igual que las hace el frontend (`POST /documentos` con `session_id`, `imagen_base64` e `idioma`), desde la misma región aproximada del servicio. Se incluye la red.
+
+| Operación | Llamadas | Mínimo | Promedio | Máximo |
+|---|---:|---:|---:|---:|
+| `POST /documentos` (analizar la foto) | 4 | 4.17 s | 4.83 s | 5.58 s |
+| `POST /audio` (texto de un paso, 186 caracteres) | 1 | — | 0.45 s | — |
+| `POST /audio` (documento completo, primera vez) | 1 | — | 0.76 s | — |
+| `POST /audio` (documento completo, audio reutilizado) | 1 | — | 0.08 s | — |
+| `POST /traducir` (español → inglés) | 1 | — | 1.65 s | — |
+
+Los documentos de prueba se borraron después con `DELETE /documentos/{id}`.
+
+### Costo estimado por documento
+
+Precios de las páginas oficiales de AWS consultados el 13 de diciembre de 2026.
+
+Es una **estimación**. El API no devuelve el conteo de tokens, así que los tokens se estimaron de forma conservadora: unos 6,200 tokens de entrada (prompt del sistema de unos 9,500 caracteres a 3 caracteres por token, más unos 3,000 tokens por la imagen de 1200 × 1600, según la tabla de conversión de imágenes a tokens de la documentación de Amazon Nova) y 1,500 tokens de salida (el máximo que permite la configuración, `maxTokens: 1500`). Para Lambda se usó la latencia medida como duración, 512 MB y arquitectura arm64, según `backend/scripts/deploy.sh`.
+
+| Componente | Precio en us-east-2 | Costo por documento analizado |
+|---|---|---:|
+| Amazon Bedrock, Nova Lite | US$0.06 por millón de tokens de entrada; US$0.24 por millón de salida | US$0.000730 |
+| AWS Lambda (arm64) | US$0.20 por millón de solicitudes; US$0.0000133334 por GB-segundo | US$0.000032 |
+| Amazon S3 | US$0.005 por cada 1,000 PUT; US$0.023 por GB-mes (foto de ~177 KB, un mes) | US$0.000009 |
+| Amazon DynamoDB (bajo demanda) | US$0.625 por millón de escrituras (2 unidades por documento de ~1.5 KB) | US$0.000001 |
+| Amazon API Gateway (HTTP API) | US$1.00 por millón de solicitudes | US$0.000001 |
+| **Total: analizar un documento** | | **≈ US$0.00077** |
+| **1,000 documentos analizados** | | **≈ US$0.77** |
+
+Uso completo (analizar + escuchar el documento completo con Polly + traducirlo):
+
+| Paso adicional | Detalle | Costo adicional |
+|---|---|---:|
+| `POST /audio` del documento | Polly estándar, US$4.00 por millón de caracteres; ~832 caracteres por documento | ≈ US$0.0034 |
+| `POST /traducir` | Nova Lite, solo texto | ≈ US$0.0003 |
+| **Total: uso completo** | | **≈ US$0.0044 por documento (≈ US$4.37 por 1,000)** |
+
+Notas:
+- Con una estimación menos conservadora (4 caracteres por token, 2,600 tokens de imagen y 800 de salida), analizar un documento cuesta unos US$0.00053.
+- El audio se guarda en S3: si se vuelve a pedir el mismo documento, no se llama a Polly otra vez. La traducción también queda en caché en DynamoDB.
+- **Capa gratuita:** Lambda incluye 1 millón de solicitudes y 400,000 GB-segundos al mes. Polly estándar incluye 5 millones de caracteres al mes. API Gateway incluye 1 millón de llamadas a HTTP API al mes durante 12 meses. Además, las cuentas nuevas reciben créditos del AWS Free Tier. Con esos montos, un hackathon o un piloto pequeño cabe dentro de la capa gratuita.
+- Fuentes de precios: [Amazon Bedrock](https://aws.amazon.com/bedrock/pricing/), [Amazon Polly](https://aws.amazon.com/polly/pricing/), [AWS Lambda](https://aws.amazon.com/lambda/pricing/), [Amazon API Gateway](https://aws.amazon.com/api-gateway/pricing/), [Amazon DynamoDB bajo demanda](https://aws.amazon.com/dynamodb/pricing/on-demand/), [Amazon S3](https://aws.amazon.com/s3/pricing/) y la [lista oficial de precios de AWS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/index.json). Conversión de imagen a tokens: [documentación de Amazon Nova](https://docs.aws.amazon.com/nova/latest/userguide/modalities-image.html).
+
+---
+
+## Escalabilidad y mantenimiento
+
+- **Pago por uso, sin servidores:** Amplify, API Gateway, Lambda, DynamoDB, S3, Bedrock y Polly son servicios administrados. No hay servidores que mantener ni que pagar cuando nadie usa la app.
+- **Escala automática:** Lambda crea más instancias cuando llegan más peticiones al mismo tiempo, y DynamoDB en modo bajo demanda ajusta su capacidad solo. API Gateway tiene un límite configurado de 5 solicitudes por segundo (ráfaga de 10) para proteger la cuenta; se puede subir si el uso crece.
+- **Menos llamadas repetidas:** los audios se guardan en S3 y las traducciones en DynamoDB, así que repetir una lectura o una traducción no vuelve a llamar a Polly ni a Bedrock.
+- **Reglas en código, no solo en el prompt:** `normalizar_analisis` corrige y completa lo que devuelve el modelo: reescribe las frecuencias como "N veces al día (cada X horas)", marca con "⚠️ No se lee bien:" los datos dudosos, arma los avisos fijos por categoría, agrega las señales de alarma y construye el paso de pago y los pasos de los formularios.
+- **Pruebas automáticas:** el backend tiene **105 pruebas unitarias** (`python3 -m unittest discover -s tests` en `backend/`), que no llaman a AWS.
+- **Despliegue repetible:** `backend/scripts/deploy.sh` crea o actualiza el rol, la Lambda, el API, las rutas y los permisos.
+
+---
+
+## ¿En qué se diferencia de usar ChatGPT?
+
+| | ChatGPT u otro chat general | ClarIA |
+|---|---|---|
+| **Cómo se usa** | Hay que saber escribir una instrucción (prompt) y pedir el formato. | Se toma la foto y listo: no hay que escribir nada. |
+| **Resultado** | Un texto libre que cambia cada vez. | Pasos numerados y concretos, una explicación sencilla, avisos fijos por tipo de documento y señales de alarma. |
+| **Voz y accesibilidad** | Depende de la configuración o de la app. | Lectura en voz alta con Amazon Polly, letra grande (A+), modo oscuro y tutorial guiado, todo incluido. |
+| **Seguimiento** | La conversación queda en un historial de chat. | Historial de documentos por sesión y progreso de pasos marcados, guardados en DynamoDB. |
+| **Cuando la foto no se lee bien** | Puede completar el dato sin avisar. | Si un dato crítico es dudoso, el código marca el paso con "⚠️ No se lee bien:", muestra lo que dice el papel y pide confirmarlo. |
+| **Idioma** | Hay que pedirlo. | Español o inglés con un botón, conservando nombres, montos y fechas del documento. |
+| **Dónde quedan los datos** | En el servicio del proveedor del chat. | En la cuenta de AWS del proyecto: fotos y audios en un bucket privado de S3, datos en DynamoDB. |
+
+---
+
 ## Backend
 
-Todo vive en `us-east-2` (cuenta `018702068663`).
+Todo vive en `us-east-2`.
 
 > Los recursos de AWS conservan el nombre interno `pasoclaro` (Lambda, API, bucket, tabla DynamoDB y rol IAM).
 
@@ -28,7 +146,7 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 | API | API Gateway HTTP API `pasoclaro-api` (CORS abierto `AllowOrigins=*`, `AllowHeaders=*`, throttling 5 req/s, ráfaga 10) |
 | Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 60 s, 512 MB (integración API 29 s) |
 | Rol IAM | `pasoclaro-api-role` con permisos para S3 (`PutObject`, `GetObject`, `DeleteObject`), DynamoDB (`PutItem`, `GetItem`, `Query`, `UpdateItem`, `DeleteItem`), Bedrock (Nova Lite), Polly, Textract, Translate y CloudWatch Logs |
-| Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
+| Fotos | S3 privado (bucket del proyecto), clave `documentos/{session_id}/{doc_id}.{ext}` |
 | Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, `PAY_PER_REQUEST`) |
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen y traducción bajo demanda en `POST /traducir`) |
 | Voz | Polly, engine `standard`: voz `Lupe` en español y `Joanna` en inglés (mp3 en S3 bajo `audio/`) |
@@ -351,7 +469,7 @@ Acepta uno de estos dos bodies:
 Response `200`:
 
 ```json
-{ "audio_url": "https://pasoclaro-owen-018702068663.s3.amazonaws.com/audio/...mp3?X-Amz-...", "reutilizado": false }
+{ "audio_url": "https://<bucket>.s3.amazonaws.com/audio/...mp3?X-Amz-...", "reutilizado": false }
 ```
 
 Errores: `400` si el body no trae ni documento ni texto, si falta `session_id` o `doc_id`, si el texto queda vacío
@@ -425,6 +543,12 @@ cd backend
 El script se puede ejecutar todas las veces que haga falta: crea lo que falta y actualiza lo que existe (rol IAM y
 su política en `backend/iam/`, código de la Lambda, HTTP API con CORS, integración, rutas, stage `$default` con
 throttling y permiso de invocación). Al terminar imprime la URL del API y la guarda en `backend/.build/api_url.txt`.
+
+El ID de la cuenta y el nombre del bucket no están escritos en el repo. El script toma la cuenta de las credenciales
+activas (`aws sts get-caller-identity`) y el bucket de la variable `BUCKET_NAME` o, si no existe, de la Lambda ya
+desplegada. Las políticas de `backend/iam/` usan los marcadores `<ACCOUNT_ID>`, `<REGION>` y `<BUCKET_NAME>`, que
+el script rellena en `backend/.build/` antes de aplicarlas. En un despliegue desde cero:
+`BUCKET_NAME=<tu-bucket> ./scripts/deploy.sh`.
 
 Para añadir una ruta: implementar la función en `app.py`, registrarla en `ROUTES` y añadir la clave de ruta al
 arreglo `ROUTES` de `deploy.sh`.

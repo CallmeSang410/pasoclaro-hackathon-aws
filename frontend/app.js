@@ -2516,17 +2516,32 @@
     el.tourRing.style.width = `${Math.max(40, r.width + pad * 2)}px`;
     el.tourRing.style.height = `${Math.max(40, r.height + pad * 2)}px`;
 
-    // Pin the card to the screen edge away from the target; on small screens (e.g. 390px wide) pick the side with
-    // more room. CSS caps its height to the viewport, so the buttons are always fully visible.
+    // Place the card inside the area the person actually sees (visualViewport: keyboard, browser bars, zoom), at
+    // the edge away from the target, or on the side with more room. Size is capped so the buttons always show.
+    const vv = window.visualViewport;
+    const view = {
+      left: vv ? vv.offsetLeft : 0,
+      top: vv ? vv.offsetTop : 0,
+      width: vv ? vv.width : window.innerWidth,
+      height: vv ? vv.height : window.innerHeight,
+    };
     const margin = 12;
-    const cardH = el.tourCard.offsetHeight;
-    const spaceAbove = r.top - pad - margin;
-    const spaceBelow = window.innerHeight - r.bottom - pad - margin;
-    const preferTop = r.top + r.height / 2 > window.innerHeight * 0.52;
+    const card = el.tourCard;
+    card.style.transform = "none";
+    card.style.bottom = "auto";
+    card.style.width = `${Math.min(460, view.width - margin * 2)}px`;
+    card.style.left = `${view.left + (view.width - Math.min(460, view.width - margin * 2)) / 2}px`;
+    card.style.maxHeight = `${view.height - margin * 2}px`;
+    const cardH = card.offsetHeight;
+    const targetTop = r.top - view.top;
+    const targetBottom = r.bottom - view.top;
+    const spaceAbove = targetTop - pad - margin;
+    const spaceBelow = view.height - targetBottom - pad - margin;
+    const preferTop = targetTop + r.height / 2 > view.height * 0.52;
     const fitsPreferred = (preferTop ? spaceAbove : spaceBelow) >= cardH;
     const useTop = fitsPreferred ? preferTop : spaceAbove >= spaceBelow;
-    el.tourCard.style.top = useTop ? `calc(${margin}px + env(safe-area-inset-top, 0px))` : "auto";
-    el.tourCard.style.bottom = useTop ? "auto" : `calc(${margin}px + env(safe-area-inset-bottom, 0px))`;
+    const top = useTop ? margin : view.height - margin - cardH;
+    card.style.top = `${view.top + Math.max(margin, top)}px`;
   }
 
   function renderTourStep(shouldSpeak = true) {
@@ -2616,6 +2631,8 @@
     el.tourOverlay.classList.remove("is-hidden");
     window.addEventListener("resize", positionTourElements);
     window.addEventListener("scroll", positionTourElements, true);
+    window.visualViewport?.addEventListener("resize", positionTourElements);
+    window.visualViewport?.addEventListener("scroll", positionTourElements);
     renderTourStep(true);
   }
 
@@ -2629,6 +2646,8 @@
     el.tourOverlay.classList.add("is-hidden");
     window.removeEventListener("resize", positionTourElements);
     window.removeEventListener("scroll", positionTourElements, true);
+    window.visualViewport?.removeEventListener("resize", positionTourElements);
+    window.visualViewport?.removeEventListener("scroll", positionTourElements);
     stopTutorialVoice();
   }
 

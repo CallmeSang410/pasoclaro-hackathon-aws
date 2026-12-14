@@ -4,11 +4,18 @@
 set -euo pipefail
 
 export AWS_REGION=us-east-2 AWS_DEFAULT_REGION=us-east-2
-ACCOUNT=018702068663
+# The account ID and bucket name are not written in the repo: the account comes from the current AWS
+# credentials, and the bucket from BUCKET_NAME or, if unset, from the Lambda that is already deployed.
+ACCOUNT="${ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}"
 FN=pasoclaro-api
 ROLE=pasoclaro-api-role
 API_NAME=pasoclaro-api
-BUCKET=pasoclaro-owen-018702068663
+BUCKET="${BUCKET_NAME:-$(aws lambda get-function-configuration --function-name "$FN" \
+  --query 'Environment.Variables.BUCKET_NAME' --output text 2>/dev/null || true)}"
+if [[ -z "$BUCKET" || "$BUCKET" == "None" ]]; then
+  echo "Set BUCKET_NAME (no deployed Lambda to read it from): BUCKET_NAME=<bucket> $0" >&2
+  exit 1
+fi
 TABLE=PasoClaro
 MODEL_ID=us.amazon.nova-lite-v1:0
 THROTTLE_RATE=5
@@ -20,16 +27,24 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$HERE/.build"
 mkdir -p "$BUILD"
 
+# IAM policies in backend/iam/ use <ACCOUNT_ID>, <REGION> and <BUCKET_NAME> placeholders: fill them in .build/.
+render_policy() {
+  sed -e "s|<ACCOUNT_ID>|$ACCOUNT|g" -e "s|<REGION>|$AWS_REGION|g" -e "s|<BUCKET_NAME>|$BUCKET|g" \
+    "$HERE/iam/$1" > "$BUILD/$1"
+}
+render_policy trust-policy.json
+render_policy permissions-policy.json
+
 echo "== 1. IAM role"
 if ! aws iam get-role --role-name "$ROLE" >/dev/null 2>&1; then
   aws iam create-role --role-name "$ROLE" \
-    --assume-role-policy-document "file://$HERE/iam/trust-policy.json" >/dev/null
+    --assume-role-policy-document "file://$BUILD/trust-policy.json" >/dev/null
   echo "   role created; waiting for IAM propagation..."
   aws iam wait role-exists --role-name "$ROLE"
   sleep 10
 fi
 aws iam put-role-policy --role-name "$ROLE" --policy-name pasoclaro-api-permissions \
-  --policy-document "file://$HERE/iam/permissions-policy.json"
+  --policy-document "file://$BUILD/permissions-policy.json"
 ROLE_ARN="arn:aws:iam::$ACCOUNT:role/$ROLE"
 
 echo "== 2. Package code"
