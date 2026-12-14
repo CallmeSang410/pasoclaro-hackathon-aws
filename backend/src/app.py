@@ -180,7 +180,8 @@ con exactamente estas claves:
   "tipo_documento": "string corto, p. ej. 'Receta medica' o 'Recibo de luz'",
   "datos_clave": [{"tipo": "medicamento" o "dosis" o "monto" o "fecha", \
 "texto_original": "copia letra por letra EXACTAMENTE lo que se ve escrito, aunque parezca un error o una abreviatura; \
-pon ? en cada caracter que no se distingue", "interpretacion": "el valor que crees que es (nombre, numero o fecha), \
+conserva la ñ y las tildes (á, é, í, ó, ú, ü) tal como aparecen, nunca las cambies por ?; pon ? solo en cada \
+caracter que de verdad no se distingue", "interpretacion": "el valor que crees que es (nombre, numero o fecha), \
 no una descripcion", "seguro": true o false}],
   "campos": [{"nombre": "nombre del campo tal como aparece, sin asteriscos", "que_escribir": "que escribir, en \
 palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
@@ -222,7 +223,8 @@ e indica exactamente que dato puntual confirmar en el papel (ej. "⚠️ No se l
 5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. Si un valor fue leido o \
 reconstruido con alta seguridad pese a manchas, sombras o tapas parciales, pon el valor limpio y corregido en \
 "texto_original" (sin ?) e "interpretacion", y marca "seguro": true. Pon ? en "texto_original" y "seguro": false \
-UNICAMENTE cuando ese dato critico sea realmente ilegible o ambiguo y tuviste que adivinarlo.
+UNICAMENTE cuando ese dato critico sea realmente ilegible o ambiguo y tuviste que adivinarlo. Una ñ o una letra \
+con tilde NUNCA es motivo para poner ?: escribe "mañana", "día", "después" con sus letras correctas.
 6. No inventes datos que no aparezcan en el documento.
 7. Si es formulario, llena "campos" con TODOS los campos del formulario, en orden, uno por campo (no agrupes, no \
 omitas ninguno, aunque sean mas de 10), y deja "pasos": []. Fuera de los formularios, "campos" va vacio. \
@@ -487,6 +489,76 @@ def _sin_acentos(s):
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn").lower()
 
 
+# Nova sometimes writes "?" where the paper has a ñ or an accented vowel ("ma?ana", "sist?mica"): not an
+# encoding problem in this code, the model does it. Those are repaired before deciding what is illegible.
+_LETRAS_ES = set("ñáéíóúüÑÁÉÍÓÚÜ")
+_PALABRA_CON_INTERROGACION_RE = re.compile(r"[^\W\d_]*\?[^\W\d_?]*(?:\?[^\W\d_?]*)*")
+_PALABRAS_ES_COMUNES = (
+    "mañana mañanas día días después año años señal señales médico médica médicos sí también más según línea "
+    "información atención presión cápsula cápsulas cédula teléfono número dirección inyección solución "
+    "tensión diagnóstico próxima próximo cuánto cuántas cuántos vía oral única baño niño niña pequeño tamaño"
+).split()
+
+
+def _textos_del_analisis(valor):
+    """Every string in the model output (nested dicts/lists), to learn the words it wrote correctly."""
+    if isinstance(valor, str):
+        yield valor
+    elif isinstance(valor, dict):
+        for v in valor.values():
+            yield from _textos_del_analisis(v)
+    elif isinstance(valor, list):
+        for v in valor:
+            yield from _textos_del_analisis(v)
+
+
+def _vocabulario_es(data):
+    """Words with ñ or accents, from the analysis itself plus common Spanish words, keyed by length."""
+    vocab = {}
+    palabras = list(_PALABRAS_ES_COMUNES)
+    for texto in _textos_del_analisis(data):
+        palabras += [w for w in re.findall(r"[^\W\d_]+", texto) if _LETRAS_ES & set(w)]
+    for w in palabras:
+        vocab.setdefault(len(w), set()).add(w.lower())
+    return vocab
+
+
+def _reparar_palabra(palabra, vocab):
+    """'ma?ana' -> 'mañana' only if each ? lines up with a ñ/accented letter of exactly one known word."""
+    candidatos = set()
+    for w in vocab.get(len(palabra), ()):
+        if all(
+            (c == "?" and wc in _LETRAS_ES) or (c != "?" and c.lower() == wc)
+            for c, wc in zip(palabra, w)
+        ):
+            candidatos.add(w)
+    if len(candidatos) != 1:
+        return palabra  # unknown or ambiguous: keep the "?" so it still counts as illegible
+    w = candidatos.pop()
+    letras = [c for c in palabra if c != "?"]
+    if len(letras) > 1 and all(c.isupper() for c in letras):  # "MA?ANA" -> "MAÑANA"
+        w = w.upper()
+    return "".join(wc if c == "?" else c for c, wc in zip(palabra, w))
+
+
+def reparar_letras_es(data):
+    """Return a copy of the model output with "?"-for-ñ/accent words fixed everywhere (steps, quotes, summary)."""
+    vocab = _vocabulario_es(data)
+
+    def reparar(valor):
+        if isinstance(valor, str):
+            return _PALABRA_CON_INTERROGACION_RE.sub(
+                lambda m: _reparar_palabra(m.group(0), vocab) if m.group(0).strip("?") else m.group(0), valor
+            )
+        if isinstance(valor, dict):
+            return {k: reparar(v) for k, v in valor.items()}
+        if isinstance(valor, list):
+            return [reparar(v) for v in valor]
+        return valor
+
+    return reparar(data)
+
+
 def dato_dudoso(dato):
     """Decide in code whether the model guessed a key value: it tends to "correct" illegible text silently."""
     original = str(dato.get("texto_original", "")).strip()
@@ -737,6 +809,7 @@ def repite_pago(paso, pago):
 def normalizar_analisis(data, idioma="es"):
     """Enforce the response contract in code: the model does not always follow the format exactly."""
     t = TEXTOS[idioma]
+    data = reparar_letras_es(data)  # a "?" standing for ñ/accents must never be shown or flagged as illegible
     categoria = str(data.get("categoria", "")).strip().lower().replace("á", "a")
     if categoria not in CATEGORIAS:
         categoria = "otro"

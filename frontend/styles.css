@@ -15,7 +15,7 @@ html[data-theme="light"] {
   --logo-spark: #E69F00;
   --logo-ring-bg: transparent;
 
-  --camera-bg: #D65A31;
+  --camera-bg: #B8471F;
   --camera-fg: #FFFFFF;
   --gallery-bg: #114B8A;
   --gallery-fg: #FFFFFF;
@@ -95,7 +95,7 @@ html[data-theme="dark"] {
   --gallery-fg: #0B1320;
 
   --primary: #4B9CE2;
-  --primary-fg: #FFFFFF;
+  --primary-fg: #0F172A;
 
   --progress-fill: #4B9CE2;
   --progress-track: #223147;
@@ -342,7 +342,7 @@ h3,
   background: var(--surface);
   color: var(--text);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -437,9 +437,8 @@ h3,
 
 .capture-sub {
   margin-top: 4px;
-  font-size: 0.85rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 600;
-  opacity: 0.92;
 }
 
 /* DROP / PASTE ZONE */
@@ -487,7 +486,7 @@ h3,
 
 .drop-text {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 600;
 }
 
@@ -497,7 +496,7 @@ h3,
   border: 1px solid var(--surface-border);
   background: var(--bg);
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
 }
 
 /* MIS DOCUMENTOS */
@@ -522,7 +521,7 @@ h3,
   background: var(--surface);
   color: var(--text);
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -576,7 +575,7 @@ h3,
   background: var(--surface);
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   transition: all var(--ease);
@@ -697,14 +696,14 @@ h3,
 
 .doc-tile-sub {
   display: block;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
   color: var(--text-muted);
 }
 
 .doc-tile-pill {
   padding: 5px 12px;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   flex-shrink: 0;
   background: var(--pill-bg);
@@ -898,7 +897,7 @@ h3,
 
 .audio-sub {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
   opacity: 0.88;
 }
 
@@ -910,7 +909,7 @@ h3,
   background: var(--audio-speed-bg);
   color: var(--audio-fg);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   flex-shrink: 0;
@@ -940,7 +939,7 @@ h3,
 }
 
 .audio-time {
-  font-size: 0.76rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   opacity: 0.9;
   font-variant-numeric: tabular-nums;
@@ -1042,7 +1041,7 @@ h3,
 
 .tool-btn-wide {
   padding: 6px 12px;
-  font-size: 0.8rem;
+  font-size: max(16px, 0.9rem);
 }
 
 .viewer-canvas {
@@ -1099,7 +1098,7 @@ h3,
   border-radius: 999px;
   background: var(--pill-bg);
   color: var(--pill-fg);
-  font-size: 0.85rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
 }
 
@@ -1163,7 +1162,7 @@ h3,
 .doc-note-label {
   margin: 0 0 4px;
   font-family: "Outfit", sans-serif;
-  font-size: 0.84rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   color: var(--pill-fg);
 }
@@ -1182,7 +1181,7 @@ h3,
 .progress-meta {
   display: flex;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   margin-bottom: 8px;
 }
@@ -1331,7 +1330,7 @@ h3,
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   transition: all var(--ease);
@@ -1493,7 +1492,7 @@ html[data-theme="dark"] .step-card.is-active {
   border-radius: 999px;
   background: var(--step-done-badge-bg);
   color: var(--step-done-badge-fg);
-  font-size: 0.72rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
 }
 
@@ -1511,7 +1510,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: var(--bg);
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
 }
@@ -1531,7 +1530,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: var(--surface);
   color: var(--alert-fg);
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
 }
@@ -1606,7 +1605,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   display: flex;
@@ -1825,7 +1824,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: var(--bg);
   color: var(--text);
   font-family: inherit;
-  font-size: 0.86rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
 }
@@ -1843,7 +1842,7 @@ html[data-theme="dark"] .step-card.is-active {
 
 .sync-desc {
   margin: 0 0 8px;
-  font-size: 0.84rem;
+  font-size: max(16px, 0.9rem);
   color: var(--text-muted);
 }
 
@@ -1867,7 +1866,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: var(--bg);
   color: var(--text);
   font-family: inherit;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
 }
 
 .sync-btn {
@@ -1990,7 +1989,7 @@ html[data-theme="dark"] .step-card.is-active {
   min-height: 40px;
   padding: 4px 12px;
   border-radius: 999px;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
 }
 
 .mic-btn.is-listening {
@@ -2071,7 +2070,7 @@ html[data-theme="dark"] .step-card.is-active {
   background: var(--primary);
   color: var(--primary-fg);
   font-family: "Outfit", sans-serif;
-  font-size: 0.82rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -2088,7 +2087,7 @@ html[data-theme="dark"] .step-card.is-active {
 .user-chip-name {
   display: none;
   max-width: 110px;
-  font-size: 0.78rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -2102,7 +2101,7 @@ html[data-theme="dark"] .step-card.is-active {
   border: 0;
   background: var(--bg);
   color: var(--text-muted);
-  font-size: 0.78rem;
+  font-size: max(16px, 0.9rem);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -2163,22 +2162,9 @@ html[data-theme="dark"] .step-card.is-active {
 
 .google-profile-email {
   margin: 2px 0 0;
-  font-size: 0.8rem;
+  font-size: max(16px, 0.9rem);
   color: var(--text-muted);
   word-break: break-all;
-}
-
-.welcome-google-wrap {
-  margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--surface-border);
-}
-
-.welcome-google-hint {
-  margin: 0 0 10px;
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--text-muted);
 }
 
 /* WELCOME, SPOTLIGHT TOUR & DARK PHOTO */
@@ -2252,6 +2238,20 @@ html[data-theme="dark"] .step-card.is-active {
   padding: var(--space-3);
   box-shadow: var(--shadow);
   z-index: 2;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 559px) {
+  .tour-card {
+    padding: var(--space-2);
+  }
+
+  .tour-body {
+    margin-bottom: 12px;
+  }
 }
 
 .tour-head {
@@ -2270,7 +2270,7 @@ html[data-theme="dark"] .step-card.is-active {
 .tour-body {
   margin: 0 0 var(--space-2);
   color: var(--text-muted);
-  font-size: 0.98rem;
+  font-size: max(20px, 1.12rem);
   line-height: 1.48;
 }
 

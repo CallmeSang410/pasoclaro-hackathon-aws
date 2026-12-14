@@ -89,7 +89,6 @@
       googleHeaderAria: "Continuar con Google",
       googleLogout: "Cerrar sesión",
       googleLogoutAria: "Cerrar sesión de Google",
-      googleWelcomeHint: "¿Ya usaste ClarIA con Google?",
       googleSignedIn: (name) => `Sesión conectada con ${name}`,
       googleSignedOut: "Sesión cerrada correctamente",
       accountModalTitle: "Conectar tu cuenta",
@@ -337,7 +336,6 @@
       googleHeaderAria: "Continue with Google",
       googleLogout: "Sign out",
       googleLogoutAria: "Sign out of Google",
-      googleWelcomeHint: "Already used ClarIA with Google?",
       googleSignedIn: (name) => `Signed in as ${name}`,
       googleSignedOut: "Signed out",
       accountModalTitle: "Connect your account",
@@ -767,11 +765,6 @@
     btnWelcomeVoice: document.getElementById("btn-welcome-voice"),
     btnWelcomeVisual: document.getElementById("btn-welcome-visual"),
     btnWelcomeSkip: document.getElementById("btn-welcome-skip"),
-    welcomeGoogleWrap: document.getElementById("welcome-google-wrap"),
-    welcomeGoogleHint: document.getElementById("welcome-google-hint"),
-    googleBtnWelcome: document.getElementById("google-btn-welcome"),
-    btnGoogleFallbackWelcome: document.getElementById("btn-google-fallback-welcome"),
-    googleBtnWelcomeLabel: document.getElementById("google-btn-welcome-label"),
 
     tourOverlay: document.getElementById("tour-overlay"),
     tourRing: document.getElementById("tour-ring"),
@@ -989,8 +982,6 @@
     el.btnGoogleLogoutHeader.setAttribute("aria-label", s.googleLogoutAria);
     el.googleBtnSettingsLabel.textContent = s.googleBtnLabel;
     el.btnGoogleLogoutSettings.textContent = s.googleLogout;
-    el.welcomeGoogleHint.textContent = s.googleWelcomeHint;
-    el.googleBtnWelcomeLabel.textContent = s.googleBtnLabel;
     el.syncHeading.textContent = s.syncHeading;
     el.syncDesc.textContent = s.syncDesc;
     el.btnCopySession.textContent = s.syncCopy;
@@ -2145,6 +2136,7 @@
 
   function stopTutorialVoice() {
     state.tutorialVoiceActive = false;
+    stopTourAudio();
     if ("speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -2181,7 +2173,6 @@
     el.headerUserChip.classList.toggle("is-hidden", !signedIn);
     el.googleSigninSettings.classList.toggle("is-hidden", signedIn);
     el.googleProfileSettings.classList.toggle("is-hidden", !signedIn);
-    el.welcomeGoogleWrap.classList.toggle("is-hidden", signedIn);
 
     if (signedIn) {
       const displayName = user.name || user.email || "ClarIA";
@@ -2320,7 +2311,6 @@
     renderGoogleAccountUI();
     if (!isGoogleConfigured()) {
       el.btnGoogleFallbackSettings.classList.remove("is-hidden");
-      el.btnGoogleFallbackWelcome.classList.remove("is-hidden");
       return;
     }
     const gsi = window.google?.accounts?.id;
@@ -2341,18 +2331,7 @@
           text: "continue_with",
         });
       }
-      if (el.googleBtnWelcome) {
-        el.googleBtnWelcome.innerHTML = "";
-        gsi.renderButton(el.googleBtnWelcome, {
-          type: "standard",
-          theme: state.theme === "dark" ? "filled_black" : "outline",
-          size: "large",
-          width: 320,
-          text: "continue_with",
-        });
-      }
       el.btnGoogleFallbackSettings.classList.add("is-hidden");
-      el.btnGoogleFallbackWelcome.classList.add("is-hidden");
       state.gisReady = true;
     } catch {
       // Keep custom fallback buttons cleanly visible without console errors
@@ -2537,14 +2516,17 @@
     el.tourRing.style.width = `${Math.max(40, r.width + pad * 2)}px`;
     el.tourRing.style.height = `${Math.max(40, r.height + pad * 2)}px`;
 
-    const centerY = r.top + r.height / 2;
-    if (centerY > window.innerHeight * 0.52) {
-      el.tourCard.style.top = "18px";
-      el.tourCard.style.bottom = "auto";
-    } else {
-      el.tourCard.style.top = "auto";
-      el.tourCard.style.bottom = "18px";
-    }
+    // Pin the card to the screen edge away from the target; on small screens (e.g. 390px wide) pick the side with
+    // more room. CSS caps its height to the viewport, so the buttons are always fully visible.
+    const margin = 12;
+    const cardH = el.tourCard.offsetHeight;
+    const spaceAbove = r.top - pad - margin;
+    const spaceBelow = window.innerHeight - r.bottom - pad - margin;
+    const preferTop = r.top + r.height / 2 > window.innerHeight * 0.52;
+    const fitsPreferred = (preferTop ? spaceAbove : spaceBelow) >= cardH;
+    const useTop = fitsPreferred ? preferTop : spaceAbove >= spaceBelow;
+    el.tourCard.style.top = useTop ? `calc(${margin}px + env(safe-area-inset-top, 0px))` : "auto";
+    el.tourCard.style.bottom = useTop ? "auto" : `calc(${margin}px + env(safe-area-inset-bottom, 0px))`;
   }
 
   function renderTourStep(shouldSpeak = true) {
@@ -2570,12 +2552,51 @@
     requestAnimationFrame(positionTourElements);
     setTimeout(positionTourElements, 280);
 
-    if (shouldSpeak && state.tourActive && state.tutorialVoiceActive && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(`${step.title}. ${step.body}`);
-      u.lang = state.uiLang === "en" ? "en-US" : "es-MX";
-      u.rate = 0.95;
-      window.speechSynthesis.speak(u);
+    if (shouldSpeak && state.tourActive && state.tutorialVoiceActive) {
+      speakTourText(`${step.title}. ${step.body}`);
+    }
+  }
+
+  // Tutorial voice: Amazon Polly through POST /audio (Lupe / Joanna), like the rest of the app.
+  // The browser's speechSynthesis is only a fallback when /audio fails.
+  const tourAudio = new Audio();
+  let tourVoiceId = 0;
+
+  function stopTourAudio() {
+    tourVoiceId += 1;
+    tourAudio.pause();
+    tourAudio.removeAttribute("src");
+  }
+
+  function speakTourFallback(text, lang) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === "en" ? "en-US" : "es-MX";
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  }
+
+  async function speakTourText(text) {
+    stopTourAudio();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    const id = tourVoiceId;
+    const lang = state.uiLang === "en" ? "en" : "es";
+    const stillWanted = () => id === tourVoiceId && state.tourActive && state.tutorialVoiceActive;
+    const cacheKey = `tour:${lang}:${text}`;
+    try {
+      let url = state.audioCache[cacheKey];
+      if (!url) {
+        const res = await requestApi("POST", "/audio", { texto: text, idioma: lang });
+        url = res.audio_url;
+        state.audioCache[cacheKey] = url;
+      }
+      if (!stillWanted()) return;
+      tourAudio.src = url;
+      await tourAudio.play();
+    } catch (err) {
+      if (!stillWanted()) return; // the user moved on: never talk over a newer step
+      speakTourFallback(text, lang);
     }
   }
 
@@ -2826,7 +2847,6 @@
     };
     el.btnGoogleHeader.addEventListener("click", triggerGoogleAction);
     el.btnGoogleFallbackSettings.addEventListener("click", triggerGoogleAction);
-    el.btnGoogleFallbackWelcome.addEventListener("click", triggerGoogleAction);
     el.accountConnectForm.addEventListener("submit", handleEmailAccountSubmit);
     el.btnGoogleLogoutHeader.addEventListener("click", handleGoogleLogout);
     el.btnGoogleLogoutSettings.addEventListener("click", handleGoogleLogout);
