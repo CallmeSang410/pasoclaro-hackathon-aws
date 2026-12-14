@@ -385,3 +385,6 @@ vite.config.ts.timestamp-*
 # PasoClaro backend
 backend/.build/
 backend/**/__pycache__/
+
+# macOS
+.DS_Store
