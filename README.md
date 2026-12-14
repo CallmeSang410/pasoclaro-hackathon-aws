@@ -447,9 +447,10 @@ Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas está
 
 Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilación), responsiva (móvil y escritorio `>= 960 px`) y pensada para adultos mayores y personas con discapacidad en Latinoamérica:
 
-- **Identidad, tema y tipografía:** marca **ClarIA** con logo SVG inline (`Outfit` + `Nunito`), **Modo Claro** (`#F7F3EC`) y **Modo Oscuro** (`#0B1320`) mediante `data-theme`, escalado tipográfico `A+` en 3 niveles (`18 px`, `21 px` y `24 px`) y selector **Español (`es`) / English (`en`)** que arranca siempre en `es` si no hay preferencia previa en `localStorage`.
-- **Captura inteligente y compresión:** cámara directa en celular, modal de **Webcam** en computadora (`getUserMedia`), galería/archivo, **Drag & Drop** y pegado con `Ctrl + V`; redimensiona la imagen en `<canvas>` a máximo `1800 px` de lado en JPEG (calidad `0.88`, límite `4 MB`) y envía el base64 puro a `POST /documentos`.
-- **Escaneo Inteligente, Resultado y CRUD:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con tarjeta destacada **💡 En palabras sencillas** (`explicacion_sencilla`, con respaldo en `resumen`), reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), modal de edición accesible (`PUT /documentos/{id}`) para título, nota personal y pasos (con acceso directo **✏️ Corregir** en pasos `⚠️`), eliminación segura con modal de confirmación (`DELETE /documentos/{id}`) desde **Mis documentos** y **Resultado**, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
+- **Identidad, tema y tipografía:** marca **ClarIA** con logo SVG inline (`Outfit` + `Nunito`), PWA ligera (`frontend/manifest.json`), **Modo Claro** (`#F7F3EC`) y **Modo Oscuro** (`#0B1320`) mediante `data-theme`, escalado tipográfico `A+` en 3 niveles (`18 px`, `21 px` y `24 px`) y selector **Español (`es`) / English (`en`)** que arranca siempre en `es` si no hay preferencia previa en `localStorage`.
+- **Guías interactivas y accesibilidad:** tutorial guiado interactivo de **Fase 1** (inicio) y **Fase 2** (pantalla de resultados, reactivable con **🎓 Guía**), con narración opcional por voz (`speechSynthesis`) únicamente durante el recorrido, detección automática de usuarios recurrentes para no repetir guías, cinta de alcance claro y tarjeta amable para archivos fuera de rango (`categoria: "otro"`).
+- **Captura inteligente y compresión:** cámara directa en celular, modal de **Webcam** en computadora (`getUserMedia`), galería/archivo, **Drag & Drop** y pegado con `Ctrl + V`; detector previo de foto muy oscura en `<canvas>`, redimensionado a máximo `1800 px` de lado en JPEG (calidad `0.88`, límite `4 MB`) y envío de base64 puro a `POST /documentos`.
+- **Escaneo Inteligente, Resultado y CRUD:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con barra superior (`← Inicio`, categoría, `👁️ Ver foto` en móvil, `🎓 Guía`, `✏️ Editar`), título + tarjeta destacada **💡 En palabras sencillas** (`explicacion_sencilla`, con respaldo en `resumen`), barra de progreso y pasos inmediatamente visibles arriba de las acciones: modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual (`speechSynthesis`), progreso en vivo (`PUT /documentos/{id}/progreso`) con vibración háptica, reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modal de edición accesible (`PUT /documentos/{id}`) con dictado por voz (`🎙️ Dictar`) en nota personal y búsqueda, eliminación segura con modal de confirmación (`DELETE /documentos/{id}`), traducción (`POST /traducir`), recordatorio de calendario (`.ics`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`), sincronización vía `?session=<session_id>` y cuenta híbrida opcional (Google Identity Services o modal amigable **Conectar tu cuenta** por correo).
 
 ### Correr localmente
 
@@ -461,10 +462,10 @@ Luego abre la URL local que imprime `serve` (por defecto `http://localhost:3000`
 
 ### Desplegar en AWS Amplify (`us-east-2`)
 
-1. Empaqueta `index.html`, `styles.css` y `app.js` directamente en la raíz de `pasoclaro-frontend-amplify.zip`:
+1. Empaqueta `index.html`, `styles.css`, `app.js` y `manifest.json` directamente en la raíz de `pasoclaro-frontend-amplify.zip`:
 
 ```bash
-zip -j pasoclaro-frontend-amplify.zip frontend/index.html frontend/styles.css frontend/app.js
+zip -j pasoclaro-frontend-amplify.zip frontend/index.html frontend/styles.css frontend/app.js frontend/manifest.json
 ```
 
 2. Sube y despliega el `.zip` mediante AWS CLI (`aws amplify create-deployment`, `PUT` a `zipUploadUrl`, `aws amplify start-deployment` sobre la app `d13nvr4tlyy3zs`, rama `main`) o desde la consola de AWS Amplify (**Deploy without Git** en `us-east-2`).

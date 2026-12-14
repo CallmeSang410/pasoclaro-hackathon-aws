@@ -2,13 +2,20 @@
   "use strict";
 
   const API_URL = "https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com";
+  const GOOGLE_CLIENT_ID = "PEGA_AQUI_TU_GOOGLE_CLIENT_ID";
   const STORAGE_SESSION = "pasoclaro_session_id";
+  const STORAGE_ANON_SESSION = "claria_anon_session_id";
   const STORAGE_LANG = "claria_idioma";
   const STORAGE_THEME = "claria_theme";
   const STORAGE_SIZE = "claria_text_size";
+  const STORAGE_TUTORIAL_SEEN = "claria_tutorial_visto";
+  const STORAGE_RESULT_TOUR_SEEN = "claria_tutorial_resultado_visto";
+  const STORAGE_GOOGLE_USER = "claria_google_user";
   const MAX_IMAGE_DIM = 1800;
   const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
   const SIZE_ORDER = ["normal", "large", "xlarge"];
+  const DARK_LUMINANCE_THRESHOLD = 52;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 
   const I18N = {
     es: {
@@ -24,6 +31,7 @@
       galleryTitle: "Subir imagen",
       gallerySub: "Galería o captura",
       dropPasteHtml: 'O arrastra una imagen aquí / pega una captura con <kbd>Ctrl</kbd> + <kbd>V</kbd>',
+      scopeRibbon: "ClarIA está diseñada para leer recetas médicas, recibos, cartas y trámites cotidianos.",
       docsHeading: "Mis documentos",
       refresh: "Actualizar",
       searchPlaceholder: "Buscar por nombre o resumen...",
@@ -60,11 +68,120 @@
       celebration: "¡Listo! Completaste todos los pasos",
       translate: "Traducir",
       translating: "Traduciendo...",
+      calendar: "Recordatorio",
+      calendarSaved: "Recordatorio descargado para tu calendario",
       whatsapp: "WhatsApp",
       print: "Imprimir",
       newDoc: "Nuevo documento",
       verifyBanner: "Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️.",
+      otroTitle: "⚠️ Este archivo no parece ser una receta, recibo o trámite cotidiano.",
+      otroDesc: "ClarIA está pensada para documentos de texto del día a día; por eso, la interpretación podría no ser exacta o adecuada para este caso.",
+      otroTip: "Intenta con una foto clara de una receta médica, factura de servicio, carta o formulario.",
       retryPhoto: "Intentar con otra foto",
+      dictateLabel: "Dictar",
+      dictateSearchAria: "Dictar búsqueda por voz",
+      dictateNoteAria: "Dictar nota personal por voz",
+      dictatingToast: "Escuchando... habla ahora",
+      dictateErrorToast: "No pudimos escuchar el dictado. Revisa el permiso de micrófono.",
+      setGoogleHeading: "Cuenta de Google (opcional)",
+      setGoogleDesc: "Conecta tu cuenta para conservar tus documentos en cualquier dispositivo.",
+      googleBtnLabel: "Continuar con Google",
+      googleHeaderAria: "Continuar con Google",
+      googleLogout: "Cerrar sesión",
+      googleLogoutAria: "Cerrar sesión de Google",
+      googleWelcomeHint: "¿Ya usaste ClarIA con Google?",
+      googleSignedIn: (name) => `Sesión conectada con ${name}`,
+      googleSignedOut: "Sesión cerrada correctamente",
+      accountModalTitle: "Conectar tu cuenta",
+      accountModalDesc: "Escribe tu nombre y correo electrónico para guardar tus recetas y trámites en cualquier dispositivo.",
+      accountNameLabel: "Tu nombre",
+      accountNamePlaceholder: "Ej. María González",
+      accountEmailLabel: "Tu correo electrónico",
+      accountEmailPlaceholder: "Ej. maria@gmail.com",
+      accountSubmitBtn: "Conectar cuenta",
+      accountInvalidToast: "Escribe tu nombre y un correo electrónico válido.",
+      resultTourBtn: "Guía",
+      resultTourBtnAria: "Ver guía de resultados",
+      resultWelcomeTitle: "¡Ya tienes tu guía lista!",
+      resultWelcomeDesc: "¿Quieres que te enseñe rápido cómo escuchar tu documento, marcar los pasos y usar las herramientas de ayuda?",
+      resTourVoiceBtn: "🔊 Escuchar guía de resultados",
+      resTourVisualBtn: "👀 Leer guía sin voz",
+      resTourSkipBtn: "Entendido, ir a mis pasos →",
+      resultTourSteps: [
+        {
+          target: "#simple-explain-card",
+          fallback: "#result-title",
+          title: "1. En palabras sencillas",
+          body: "Aquí tienes un resumen rápido de para qué sirve este documento o qué urgencia tiene.",
+        },
+        {
+          target: "#audio-card",
+          fallback: "#doc-progress-wrap",
+          title: "2. Escuchar en voz alta (Lento 0.8x)",
+          body: "Presiona Play si prefieres que ClarIA te lea toda la explicación y los pasos con voz pausada.",
+        },
+        {
+          target: "#steps-list",
+          fallback: "#focus-container",
+          title: "3. Tus pasos y casillas de avance",
+          body: "Lee cada instrucción y toca el círculo de la derecha cuando ya la hayas cumplido para llevar tu control.",
+        },
+        {
+          target: "#view-mode-switch",
+          fallback: "#steps-list",
+          title: "4. Modo Enfoque (1 paso a la vez)",
+          body: "Si ves muchos pasos juntos, toca aquí para ver uno solo en letra gigante.",
+        },
+        {
+          target: "#desktop-viewer-card",
+          fallback: "#btn-view-photo-mob",
+          title: "5. Documento original (+, −, ↻, Nitidez)",
+          body: "Aquí puedes acercar, girar o aclarar la foto original para revisar cualquier detalle.",
+        },
+        {
+          target: "#result-actions-bar",
+          fallback: "#btn-edit-doc",
+          title: "6. Editar, Recordatorio y Compartir",
+          body: "Puedes cambiar el nombre de la receta, crear una alarma en tu calendario, enviarla por WhatsApp o imprimirla en letra grande.",
+        },
+      ],
+      replayTour: "Volver a ver la guía",
+      welcomeTitle: "Bienvenido a ClarIA",
+      welcomeDesc: "Te ayudo a entender recetas médicas, recibos de servicios, cartas y trámites en pasos sencillos y con lectura en voz alta.",
+      welcomeVoiceBtn: "🔊 Iniciar guía con voz",
+      welcomeVisualBtn: "👀 Iniciar guía sin voz",
+      welcomeSkipBtn: "Ir directo a la aplicación →",
+      tourSkip: "Saltar guía",
+      tourPrev: "← Anterior",
+      tourNext: "Siguiente →",
+      tourDone: "¡Listo, empezar!",
+      tourSteps: [
+        {
+          target: ".capture-grid",
+          title: "1. Capturar o subir documento",
+          body: "Toca Usar cámara (en celular o webcam en PC) o elige Subir imagen desde tu galería, archivos o pegando una captura.",
+        },
+        {
+          target: "#scope-ribbon",
+          title: "2. Entender y escuchar paso a paso",
+          body: "ClarIA te resume el documento en palabras sencillas, ordena qué hacer paso a paso y te deja escucharlo cuando tú quieras.",
+        },
+        {
+          target: ".docs-section",
+          title: "3. Editar nombre, notas y avances",
+          body: "En Mis documentos puedes cambiarle el título a cualquier receta o recibo, guardar notas personales, marcar avances o borrar los antiguos.",
+        },
+        {
+          target: ".header-controls",
+          title: "4. Personalizar vista y cuenta de Google",
+          body: "Usa A+ para agrandar la letra, Sol o Luna para Modo Claro u Oscuro, ES o EN para idioma, y el botón de Google para conservar tu historial.",
+        },
+      ],
+      darkTitle: "La foto parece muy oscura",
+      darkDesc: "Si la foto tiene poca luz, algunas palabras pequeñas podrían costar más trabajo al leerlas. ¿Quieres tomar otra con más luz o enviarla así?",
+      darkRetake: "📷 Tomar otra foto con más luz",
+      darkSend: "Enviar de todos modos",
+      darkCloseAria: "Cerrar aviso",
       tabList: "Lista completa",
       tabFocus: "1 paso a la vez",
       speakStep: "🔊 Escuchar paso",
@@ -162,6 +279,7 @@
       galleryTitle: "Upload image",
       gallerySub: "Gallery or screenshot",
       dropPasteHtml: 'Or drag an image here / paste a screenshot with <kbd>Ctrl</kbd> + <kbd>V</kbd>',
+      scopeRibbon: "ClarIA is designed to read everyday prescriptions, utility bills, letters, and forms.",
       docsHeading: "My documents",
       refresh: "Refresh",
       searchPlaceholder: "Search by title or summary...",
@@ -198,11 +316,120 @@
       celebration: "All done! You completed every step",
       translate: "Translate",
       translating: "Translating...",
+      calendar: "Reminder",
+      calendarSaved: "Calendar reminder downloaded",
       whatsapp: "WhatsApp",
       print: "Print",
       newDoc: "New document",
       verifyBanner: "Part of this document is hard to read. Check the steps marked with ⚠️.",
+      otroTitle: "⚠️ This file does not look like an everyday prescription, bill, or form.",
+      otroDesc: "ClarIA is designed for everyday text documents, so the interpretation may not be accurate or suitable here.",
+      otroTip: "Try a clear photo of a prescription, utility bill, official letter, or form.",
       retryPhoto: "Try another photo",
+      dictateLabel: "Dictate",
+      dictateSearchAria: "Dictate search by voice",
+      dictateNoteAria: "Dictate personal note by voice",
+      dictatingToast: "Listening... speak now",
+      dictateErrorToast: "Could not hear voice input. Check microphone permissions.",
+      setGoogleHeading: "Google Account (optional)",
+      setGoogleDesc: "Sign in with Google to keep your documents across any device.",
+      googleBtnLabel: "Continue with Google",
+      googleHeaderAria: "Continue with Google",
+      googleLogout: "Sign out",
+      googleLogoutAria: "Sign out of Google",
+      googleWelcomeHint: "Already used ClarIA with Google?",
+      googleSignedIn: (name) => `Signed in as ${name}`,
+      googleSignedOut: "Signed out",
+      accountModalTitle: "Connect your account",
+      accountModalDesc: "Enter your name and email address to save your prescriptions and documents across any device.",
+      accountNameLabel: "Your name",
+      accountNamePlaceholder: "E.g. Maria Gonzalez",
+      accountEmailLabel: "Your email address",
+      accountEmailPlaceholder: "E.g. maria@gmail.com",
+      accountSubmitBtn: "Connect account",
+      accountInvalidToast: "Please enter your name and a valid email address.",
+      resultTourBtn: "Guide",
+      resultTourBtnAria: "View results guide",
+      resultWelcomeTitle: "Your guide is ready!",
+      resultWelcomeDesc: "Would you like a quick tour on how to listen to your document, check off steps, and use the helper tools?",
+      resTourVoiceBtn: "🔊 Listen to results guide",
+      resTourVisualBtn: "👀 Read guide without voice",
+      resTourSkipBtn: "Got it, go to my steps →",
+      resultTourSteps: [
+        {
+          target: "#simple-explain-card",
+          fallback: "#result-title",
+          title: "1. In simple words",
+          body: "Here is a quick summary of what this document is for or how urgent it is.",
+        },
+        {
+          target: "#audio-card",
+          fallback: "#doc-progress-wrap",
+          title: "2. Listen aloud (Slow 0.8x)",
+          body: "Press Play if you prefer ClarIA to read the full explanation and steps aloud in a steady voice.",
+        },
+        {
+          target: "#steps-list",
+          fallback: "#focus-container",
+          title: "3. Your steps and progress checks",
+          body: "Read each instruction and tap the circle on the right once completed to track your progress.",
+        },
+        {
+          target: "#view-mode-switch",
+          fallback: "#steps-list",
+          title: "4. Focus Mode (1 step at a time)",
+          body: "If many steps feel overwhelming, tap here to view one large step at a time.",
+        },
+        {
+          target: "#desktop-viewer-card",
+          fallback: "#btn-view-photo-mob",
+          title: "5. Original document (+, −, ↻, Clarity)",
+          body: "Here you can zoom in, rotate, or brighten the original photo to double-check any detail.",
+        },
+        {
+          target: "#result-actions-bar",
+          fallback: "#btn-edit-doc",
+          title: "6. Edit, Reminder and Share",
+          body: "You can rename the document, add a calendar alarm, share on WhatsApp, or print in large text.",
+        },
+      ],
+      replayTour: "Replay welcome guide",
+      welcomeTitle: "Welcome to ClarIA",
+      welcomeDesc: "I help you understand medical prescriptions, utility bills, letters, and forms in simple steps with voice playback.",
+      welcomeVoiceBtn: "🔊 Start guide with voice",
+      welcomeVisualBtn: "👀 Start guide without voice",
+      welcomeSkipBtn: "Go straight to app →",
+      tourSkip: "Skip guide",
+      tourPrev: "← Previous",
+      tourNext: "Next →",
+      tourDone: "All set, start!",
+      tourSteps: [
+        {
+          target: ".capture-grid",
+          title: "1. Capture or upload document",
+          body: "Tap Use camera on your phone or webcam on computer, or choose Upload image from gallery, files, or paste a screenshot.",
+        },
+        {
+          target: "#scope-ribbon",
+          title: "2. Understand and listen step by step",
+          body: "ClarIA summarizes the document in simple words, orders clear steps, and lets you play voice audio whenever you choose.",
+        },
+        {
+          target: ".docs-section",
+          title: "3. Edit titles, notes, and progress",
+          body: "In My documents you can rename any prescription or bill, save personal notes, check off progress, or delete old items.",
+        },
+        {
+          target: ".header-controls",
+          title: "4. Customize view and Google history",
+          body: "Use A+ for larger text, Sun or Moon for Light or Dark mode, ES or EN for language, and Google to keep your history.",
+        },
+      ],
+      darkTitle: "This photo looks very dark",
+      darkDesc: "With very low light, small words can be harder to read. Would you like to take another photo with more light or send it anyway?",
+      darkRetake: "📷 Take brighter photo",
+      darkSend: "Send anyway",
+      darkCloseAria: "Close warning",
       tabList: "Full list",
       tabFocus: "1 step at a time",
       speakStep: "🔊 Listen to step",
@@ -314,6 +541,18 @@
     webcamBlob: null,
     pendingDeleteDoc: null,
     editFocusStep: null,
+    tutorialVoiceActive: false,
+    tourActive: false,
+    tourMode: "home",
+    tourStep: 0,
+    hadPriorHistory: false,
+    pendingDarkUpload: null,
+    activeRecognition: null,
+    activeDictateTarget: null,
+    speakingNode: null,
+    speechSessionId: 0,
+    googleUser: loadStoredGoogleUser(),
+    gisReady: false,
   };
 
   const el = {
@@ -324,6 +563,12 @@
     btnTextSize: document.getElementById("btn-text-size"),
     btnTheme: document.getElementById("btn-theme"),
     btnLang: document.getElementById("btn-lang"),
+    btnGoogleHeader: document.getElementById("btn-google-header"),
+    headerUserChip: document.getElementById("header-user-chip"),
+    headerUserAvatar: document.getElementById("header-user-avatar"),
+    headerUserInitial: document.getElementById("header-user-initial"),
+    headerUserName: document.getElementById("header-user-name"),
+    btnGoogleLogoutHeader: document.getElementById("btn-google-logout-header"),
     btnSettingsTop: document.getElementById("btn-settings-top"),
 
     toastRegion: document.getElementById("toast-region"),
@@ -343,11 +588,13 @@
     gallerySub: document.getElementById("gallery-sub"),
     dropPasteZone: document.getElementById("drop-paste-zone"),
     dropPasteText: document.getElementById("drop-paste-text"),
+    scopeRibbonText: document.getElementById("scope-ribbon-text"),
 
     docsHeading: document.getElementById("docs-heading"),
     btnRefresh: document.getElementById("btn-refresh"),
     refreshLabel: document.getElementById("refresh-label"),
     docsSearch: document.getElementById("docs-search"),
+    btnDictateSearch: document.getElementById("btn-dictate-search"),
     filterChips: Array.from(document.querySelectorAll(".chip-btn")),
     docsEmptyMsg: document.getElementById("docs-empty-msg"),
     docsGrid: document.getElementById("docs-grid"),
@@ -386,6 +633,8 @@
     resultCategory: document.getElementById("result-category"),
     btnViewPhotoMob: document.getElementById("btn-view-photo-mob"),
     viewPhotoLabel: document.getElementById("view-photo-label"),
+    btnResultTour: document.getElementById("btn-result-tour"),
+    resultTourLabel: document.getElementById("result-tour-label"),
     resultTitle: document.getElementById("result-title"),
     btnEditDoc: document.getElementById("btn-edit-doc"),
     editDocLabel: document.getElementById("edit-doc-label"),
@@ -406,6 +655,8 @@
 
     btnTranslate: document.getElementById("btn-translate"),
     translateLabel: document.getElementById("translate-label"),
+    btnCalendar: document.getElementById("btn-calendar"),
+    calendarLabel: document.getElementById("calendar-label"),
     btnWhatsapp: document.getElementById("btn-whatsapp"),
     whatsappLabel: document.getElementById("whatsapp-label"),
     btnPrint: document.getElementById("btn-print"),
@@ -416,6 +667,9 @@
     verifyBanner: document.getElementById("verify-banner"),
     verifyBannerText: document.getElementById("verify-banner-text"),
     otroFallback: document.getElementById("otro-fallback"),
+    otroTitle: document.getElementById("otro-title"),
+    otroDesc: document.getElementById("otro-desc"),
+    otroTip: document.getElementById("otro-tip"),
     btnRetryPhoto: document.getElementById("btn-retry-photo"),
     retryPhotoLabel: document.getElementById("retry-photo-label"),
     viewModeSwitch: document.getElementById("view-mode-switch"),
@@ -449,12 +703,28 @@
 
     helpTitle: document.getElementById("help-title"),
     helpSteps: document.getElementById("help-steps"),
+    btnReplayTourHelp: document.getElementById("btn-replay-tour-help"),
+    replayTourHelpLabel: document.getElementById("replay-tour-help-label"),
     helpCloseBtn: document.getElementById("help-close-btn"),
 
     settingsTitle: document.getElementById("settings-title"),
     setThemeHeading: document.getElementById("set-theme-heading"),
     setSizeHeading: document.getElementById("set-size-heading"),
     setLangHeading: document.getElementById("set-lang-heading"),
+    setGoogleHeading: document.getElementById("set-google-heading"),
+    setGoogleDesc: document.getElementById("set-google-desc"),
+    googleSigninSettings: document.getElementById("google-signin-settings"),
+    googleBtnSettings: document.getElementById("google-btn-settings"),
+    btnGoogleFallbackSettings: document.getElementById("btn-google-fallback-settings"),
+    googleBtnSettingsLabel: document.getElementById("google-btn-settings-label"),
+    googleProfileSettings: document.getElementById("google-profile-settings"),
+    settingsUserAvatar: document.getElementById("settings-user-avatar"),
+    settingsUserInitial: document.getElementById("settings-user-initial"),
+    settingsUserName: document.getElementById("settings-user-name"),
+    settingsUserEmail: document.getElementById("settings-user-email"),
+    btnGoogleLogoutSettings: document.getElementById("btn-google-logout-settings"),
+    btnReplayTourSettings: document.getElementById("btn-replay-tour-settings"),
+    replayTourSettingsLabel: document.getElementById("replay-tour-settings-label"),
     optThemeLight: document.getElementById("opt-theme-light"),
     optThemeDark: document.getElementById("opt-theme-dark"),
     optSizeNormal: document.getElementById("opt-size-normal"),
@@ -478,6 +748,8 @@
     editTitleInput: document.getElementById("edit-title-input"),
     editNoteLabel: document.getElementById("edit-note-label"),
     editNoteInput: document.getElementById("edit-note-input"),
+    btnDictateNote: document.getElementById("btn-dictate-note"),
+    dictateNoteLabel: document.getElementById("dictate-note-label"),
     editStepsGroup: document.getElementById("edit-steps-group"),
     editStepsHeading: document.getElementById("edit-steps-heading"),
     editStepsFields: document.getElementById("edit-steps-fields"),
@@ -489,7 +761,61 @@
     deleteModalDesc: document.getElementById("delete-modal-desc"),
     deleteCancelBtn: document.getElementById("delete-cancel-btn"),
     deleteConfirmBtn: document.getElementById("delete-confirm-btn"),
+
+    welcomeTitle: document.getElementById("welcome-title"),
+    welcomeDesc: document.getElementById("welcome-desc"),
+    btnWelcomeVoice: document.getElementById("btn-welcome-voice"),
+    btnWelcomeVisual: document.getElementById("btn-welcome-visual"),
+    btnWelcomeSkip: document.getElementById("btn-welcome-skip"),
+    welcomeGoogleWrap: document.getElementById("welcome-google-wrap"),
+    welcomeGoogleHint: document.getElementById("welcome-google-hint"),
+    googleBtnWelcome: document.getElementById("google-btn-welcome"),
+    btnGoogleFallbackWelcome: document.getElementById("btn-google-fallback-welcome"),
+    googleBtnWelcomeLabel: document.getElementById("google-btn-welcome-label"),
+
+    tourOverlay: document.getElementById("tour-overlay"),
+    tourRing: document.getElementById("tour-ring"),
+    tourCard: document.getElementById("tour-card"),
+    tourProgress: document.getElementById("tour-progress"),
+    tourStepTitle: document.getElementById("tour-step-title"),
+    tourStepBody: document.getElementById("tour-step-body"),
+    btnTourPrev: document.getElementById("btn-tour-prev"),
+    btnTourNext: document.getElementById("btn-tour-next"),
+    btnTourSkip: document.getElementById("btn-tour-skip"),
+
+    darkModalTitle: document.getElementById("dark-modal-title"),
+    darkCloseX: document.getElementById("dark-close-x"),
+    darkPhotoThumb: document.getElementById("dark-photo-thumb"),
+    darkModalDesc: document.getElementById("dark-modal-desc"),
+    btnDarkRetake: document.getElementById("btn-dark-retake"),
+    btnDarkSend: document.getElementById("btn-dark-send"),
+
+    accountModalTitle: document.getElementById("account-modal-title"),
+    accountModalDesc: document.getElementById("account-modal-desc"),
+    accountConnectForm: document.getElementById("account-connect-form"),
+    accountNameLabel: document.getElementById("account-name-label"),
+    accountNameInput: document.getElementById("account-name-input"),
+    accountEmailLabel: document.getElementById("account-email-label"),
+    accountEmailInput: document.getElementById("account-email-input"),
+    accountCancelBtn: document.getElementById("account-cancel-btn"),
+    accountSubmitBtn: document.getElementById("account-submit-btn"),
+
+    resultWelcomeTitle: document.getElementById("result-welcome-title"),
+    resultWelcomeDesc: document.getElementById("result-welcome-desc"),
+    btnResTourVoice: document.getElementById("btn-res-tour-voice"),
+    btnResTourVisual: document.getElementById("btn-res-tour-visual"),
+    btnResTourSkip: document.getElementById("btn-res-tour-skip"),
   };
+
+  function loadStoredGoogleUser() {
+    try {
+      const raw = localStorage.getItem(STORAGE_GOOGLE_USER);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && parsed.sub ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
 
   function resolveSessionId() {
     const params = new URLSearchParams(window.location.search);
@@ -498,6 +824,12 @@
       localStorage.setItem(STORAGE_SESSION, incoming);
       window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
       return incoming;
+    }
+    const storedUser = loadStoredGoogleUser();
+    if (storedUser?.sub) {
+      const userSession = storedUser.sub.startsWith("user_") ? storedUser.sub : `google_${storedUser.sub}`;
+      localStorage.setItem(STORAGE_SESSION, userSession);
+      return userSession;
     }
     let id = localStorage.getItem(STORAGE_SESSION);
     if (!id) {
@@ -577,10 +909,12 @@
     el.galleryTitle.textContent = s.galleryTitle;
     el.gallerySub.textContent = s.gallerySub;
     el.dropPasteText.innerHTML = s.dropPasteHtml;
+    el.scopeRibbonText.textContent = s.scopeRibbon;
 
     el.docsHeading.textContent = s.docsHeading;
     el.refreshLabel.textContent = s.refresh;
     el.docsSearch.placeholder = s.searchPlaceholder;
+    el.btnDictateSearch.setAttribute("aria-label", s.dictateSearchAria);
     el.filterChips.forEach((chip) => {
       chip.textContent = s.filters[chip.dataset.filter] || chip.dataset.filter;
     });
@@ -592,6 +926,8 @@
 
     el.backHomeLabel.textContent = s.backHome;
     el.viewPhotoLabel.textContent = s.viewPhoto;
+    el.resultTourLabel.textContent = s.resultTourBtn;
+    el.btnResultTour.setAttribute("aria-label", s.resultTourBtnAria);
     el.editDocLabel.textContent = s.editDoc;
     el.btnEditDoc.setAttribute("aria-label", s.editDocAria);
     el.simpleExplainHeading.textContent = s.simpleExplainHeading;
@@ -606,11 +942,15 @@
     el.audioSubtitle.textContent = s.audioSub;
     el.celebrationText.textContent = s.celebration;
     el.translateLabel.textContent = s.translate;
+    el.calendarLabel.textContent = s.calendar;
     el.whatsappLabel.textContent = s.whatsapp;
     el.printLabel.textContent = s.print;
     el.newDocLabel.textContent = s.newDoc;
     el.tabList.textContent = s.tabList;
     el.tabFocus.textContent = s.tabFocus;
+    el.otroTitle.textContent = s.otroTitle;
+    el.otroDesc.textContent = s.otroDesc;
+    el.otroTip.textContent = s.otroTip;
     el.retryPhotoLabel.textContent = s.retryPhoto;
 
     el.webcamTitle.textContent = s.webcamTitle;
@@ -620,6 +960,7 @@
     el.btnWebcamFile.textContent = s.webcamFile;
 
     el.helpTitle.textContent = s.helpTitle;
+    el.replayTourHelpLabel.textContent = s.replayTour;
     el.helpCloseBtn.textContent = s.helpClose;
     el.helpSteps.innerHTML = "";
     s.helpSteps.forEach((line) => {
@@ -641,12 +982,22 @@
     el.optSizeLarge.textContent = s.sizeLarge;
     el.optSizeXLarge.textContent = s.sizeXLarge;
     el.setLangHeading.textContent = s.setLang;
+    el.setGoogleHeading.textContent = s.setGoogleHeading;
+    el.setGoogleDesc.textContent = s.setGoogleDesc;
+    el.btnGoogleHeader.setAttribute("aria-label", s.googleHeaderAria);
+    el.btnGoogleHeader.title = s.googleHeaderAria;
+    el.btnGoogleLogoutHeader.setAttribute("aria-label", s.googleLogoutAria);
+    el.googleBtnSettingsLabel.textContent = s.googleBtnLabel;
+    el.btnGoogleLogoutSettings.textContent = s.googleLogout;
+    el.welcomeGoogleHint.textContent = s.googleWelcomeHint;
+    el.googleBtnWelcomeLabel.textContent = s.googleBtnLabel;
     el.syncHeading.textContent = s.syncHeading;
     el.syncDesc.textContent = s.syncDesc;
     el.btnCopySession.textContent = s.syncCopy;
     el.syncImportLabel.textContent = s.syncImportLabel;
     el.syncImportInput.placeholder = s.syncPlaceholder;
     el.btnLoadSession.textContent = s.syncLoad;
+    el.replayTourSettingsLabel.textContent = s.replayTour;
     el.settingsDoneBtn.textContent = s.settingsDone;
 
     el.editModalTitle.textContent = s.editModalTitle;
@@ -654,6 +1005,8 @@
     el.editTitleLabel.textContent = s.editTitleLabel;
     el.editNoteLabel.textContent = s.editNoteLabel;
     el.editNoteInput.placeholder = s.editNotePlaceholder;
+    el.dictateNoteLabel.textContent = s.dictateLabel;
+    el.btnDictateNote.setAttribute("aria-label", s.dictateNoteAria);
     el.editStepsHeading.textContent = s.editStepsLabel;
     el.editCancelBtn.textContent = s.cancel;
     el.editSaveBtn.textContent = s.saveChanges;
@@ -663,9 +1016,40 @@
     el.deleteCancelBtn.textContent = s.cancel;
     el.deleteConfirmBtn.textContent = s.deleteConfirmBtn;
 
+    el.welcomeTitle.textContent = s.welcomeTitle;
+    el.welcomeDesc.textContent = s.welcomeDesc;
+    el.btnWelcomeVoice.textContent = s.welcomeVoiceBtn;
+    el.btnWelcomeVisual.textContent = s.welcomeVisualBtn;
+    el.btnWelcomeSkip.textContent = s.welcomeSkipBtn;
+    el.btnTourSkip.textContent = s.tourSkip;
+
+    el.darkModalTitle.textContent = s.darkTitle;
+    el.darkCloseX.setAttribute("aria-label", s.darkCloseAria);
+    el.darkModalDesc.textContent = s.darkDesc;
+    el.btnDarkRetake.textContent = s.darkRetake;
+    el.btnDarkSend.textContent = s.darkSend;
+
+    el.accountModalTitle.textContent = s.accountModalTitle;
+    el.accountModalDesc.textContent = s.accountModalDesc;
+    el.accountNameLabel.textContent = s.accountNameLabel;
+    el.accountNameInput.placeholder = s.accountNamePlaceholder;
+    el.accountEmailLabel.textContent = s.accountEmailLabel;
+    el.accountEmailInput.placeholder = s.accountEmailPlaceholder;
+    el.accountCancelBtn.textContent = s.cancel;
+    el.accountSubmitBtn.textContent = s.accountSubmitBtn;
+
+    el.resultWelcomeTitle.textContent = s.resultWelcomeTitle;
+    el.resultWelcomeDesc.textContent = s.resultWelcomeDesc;
+    el.btnResTourVoice.textContent = s.resTourVoiceBtn;
+    el.btnResTourVisual.textContent = s.resTourVisualBtn;
+    el.btnResTourSkip.textContent = s.resTourSkipBtn;
+
     renderDocsList();
     if (state.currentDoc && state.activeView === "result") {
       renderResult();
+    }
+    if (state.tourActive) {
+      renderTourStep(false);
     }
   }
 
@@ -766,6 +1150,21 @@
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
 
+          const sw = Math.max(1, Math.min(width, 96));
+          const sh = Math.max(1, Math.min(height, 96));
+          const sc = document.createElement("canvas");
+          sc.width = sw;
+          sc.height = sh;
+          const sctx = sc.getContext("2d");
+          sctx.drawImage(img, 0, 0, sw, sh);
+          const px = sctx.getImageData(0, 0, sw, sh).data;
+          let lumSum = 0;
+          const count = px.length / 4;
+          for (let i = 0; i < px.length; i += 4) {
+            lumSum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          }
+          const avgLuminance = count > 0 ? lumSum / count : 255;
+
           let quality = 0.88;
           let dataUrl = canvas.toDataURL("image/jpeg", quality);
           let base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
@@ -783,7 +1182,7 @@
             return;
           }
 
-          resolve(base64);
+          resolve({ base64, avgLuminance });
         };
         img.src = reader.result;
       };
@@ -791,22 +1190,35 @@
     });
   }
 
-  async function processImageBlob(blobOrFile) {
+  async function uploadEncodedImage(imagenBase64) {
+    setScannerStep(1);
+    const doc = await requestApi("POST", "/documentos", {
+      session_id: state.sessionId,
+      imagen_base64: imagenBase64,
+      idioma: state.uiLang,
+    });
+    setScannerStep(2);
+    stopScanner();
+    openDocumentResult(doc);
+    loadDocuments();
+  }
+
+  async function processImageBlob(blobOrFile, skipDarkCheck = false) {
     if (!blobOrFile) return;
-    startScanner(URL.createObjectURL(blobOrFile));
+    const thumbUrl = URL.createObjectURL(blobOrFile);
+    startScanner(thumbUrl);
 
     try {
-      const imagenBase64 = await resizeAndEncodeJpeg(blobOrFile);
-      setScannerStep(1);
-      const doc = await requestApi("POST", "/documentos", {
-        session_id: state.sessionId,
-        imagen_base64: imagenBase64,
-        idioma: state.uiLang,
-      });
-      setScannerStep(2);
-      stopScanner();
-      openDocumentResult(doc);
-      loadDocuments();
+      const { base64, avgLuminance } = await resizeAndEncodeJpeg(blobOrFile);
+      if (!skipDarkCheck && avgLuminance < DARK_LUMINANCE_THRESHOLD) {
+        stopScanner();
+        showView("home");
+        state.pendingDarkUpload = { base64, thumbUrl };
+        el.darkPhotoThumb.src = thumbUrl;
+        openModal("dark-photo-modal");
+        return;
+      }
+      await uploadEncodedImage(base64);
     } catch (err) {
       stopScanner();
       showView("home");
@@ -892,7 +1304,19 @@
     return `${m}:${String(s).padStart(2, "0")}`;
   }
 
+  function setSpeakingNode(node) {
+    if (state.speakingNode && state.speakingNode !== node) {
+      state.speakingNode.classList.remove("is-speaking");
+    }
+    state.speakingNode = node || null;
+    if (state.speakingNode) {
+      state.speakingNode.classList.add("is-speaking");
+    }
+  }
+
   function stopAudioAndSpeech() {
+    state.speechSessionId += 1;
+    setSpeakingNode(null);
     el.audioPlayer.pause();
     el.audioPlayer.removeAttribute("src");
     el.audioPlayIcon.textContent = "▶";
@@ -904,17 +1328,26 @@
     }
   }
 
-  function speakSingleStep(text) {
+  function speakSingleStep(text, node = null) {
     if (!("speechSynthesis" in window)) {
       showToast(t().errors.generic, true);
       return;
     }
+    state.speechSessionId += 1;
+    const sid = state.speechSessionId;
     window.speechSynthesis.cancel();
     const clean = String(text).replace("⚠️", "").trim();
     if (!clean) return;
+    setSpeakingNode(node);
     const u = new SpeechSynthesisUtterance(clean);
     u.lang = state.activeDocLang === "en" ? "en-US" : "es-MX";
     u.rate = state.slowAudio ? 0.85 : 0.95;
+    u.onend = () => {
+      if (state.speechSessionId === sid) setSpeakingNode(null);
+    };
+    u.onerror = () => {
+      if (state.speechSessionId === sid) setSpeakingNode(null);
+    };
     window.speechSynthesis.speak(u);
   }
 
@@ -995,6 +1428,13 @@
     renderResult();
     showView("result");
     fetchDocumentPhoto(doc.doc_id);
+    if (
+      !localStorage.getItem(STORAGE_RESULT_TOUR_SEEN) &&
+      !state.hadPriorHistory &&
+      !(doc.categoria === "otro" && pasos.length === 0)
+    ) {
+      openModal("result-welcome-modal");
+    }
   }
 
   function getActiveDocView() {
@@ -1049,7 +1489,7 @@
     speakBtn.type = "button";
     speakBtn.className = "speak-mini-btn";
     speakBtn.textContent = s.speakStep;
-    speakBtn.addEventListener("click", () => speakSingleStep(txtVal));
+    speakBtn.addEventListener("click", () => speakSingleStep(txtVal, card));
 
     const topActions = document.createElement("div");
     topActions.className = "step-mini-actions";
@@ -1121,7 +1561,8 @@
     const s = t();
     const pasos = Array.isArray(view.pasos) ? view.pasos : [];
     const doneSet = new Set(doc.pasos_completados || []);
-    const isOtroEmpty = doc.categoria === "otro" && pasos.length === 0;
+    const isOtro = doc.categoria === "otro";
+    const isOtroEmpty = isOtro && pasos.length === 0;
 
     const docTitle = view.tipo_documento || s.categories.otro;
     const personalNote = String(doc.nota_personal || "").trim();
@@ -1149,7 +1590,7 @@
     el.docProgressWrap.classList.toggle("is-hidden", isOtroEmpty);
     el.audioCard.classList.toggle("is-hidden", isOtroEmpty);
     el.viewModeSwitch.classList.toggle("is-hidden", isOtroEmpty);
-    el.otroFallback.classList.toggle("is-hidden", !isOtroEmpty);
+    el.otroFallback.classList.toggle("is-hidden", !isOtro);
 
     el.progressLabel.textContent = s.stepProgress(displayNum, total);
     el.progressPct.textContent = `${pct}%`;
@@ -1187,6 +1628,7 @@
 
       const li = document.createElement("li");
       li.className = "step-card";
+      li.dataset.stepIdx = String(idx);
       if (isDone) li.classList.add("is-done");
       else if (isAlert) li.classList.add("is-alert");
       else if (isActive) li.classList.add("is-active");
@@ -1220,7 +1662,7 @@
       speakBtn.type = "button";
       speakBtn.className = "speak-mini-btn";
       speakBtn.textContent = s.speakStep;
-      speakBtn.addEventListener("click", () => speakSingleStep(stepText));
+      speakBtn.addEventListener("click", () => speakSingleStep(stepText, li));
       miniActions.appendChild(speakBtn);
 
       if (isAlert) {
@@ -1266,8 +1708,15 @@
 
     const prev = [...(doc.pasos_completados || [])];
     const nextSet = new Set(prev);
-    if (nextSet.has(idx)) nextSet.delete(idx);
-    else nextSet.add(idx);
+    const markingDone = !nextSet.has(idx);
+    if (markingDone) {
+      nextSet.add(idx);
+      if (typeof navigator.vibrate === "function") {
+        navigator.vibrate(40);
+      }
+    } else {
+      nextSet.delete(idx);
+    }
     const next = [...nextSet].sort((a, b) => a - b);
 
     doc.pasos_completados = next;
@@ -1492,9 +1941,11 @@
       );
       state.allDocs = Array.isArray(res.documentos) ? res.documentos : [];
       renderDocsList();
+      return state.allDocs;
     } catch (err) {
       el.docsEmptyMsg.classList.add("is-hidden");
       showToast(err.message, true);
+      return null;
     }
   }
 
@@ -1680,7 +2131,484 @@
       state.pendingDeleteDoc = null;
     } else if (id === "edit-modal") {
       state.editFocusStep = null;
+      stopDictation();
+    } else if (id === "dark-photo-modal") {
+      if (state.pendingDarkUpload?.thumbUrl) {
+        URL.revokeObjectURL(state.pendingDarkUpload.thumbUrl);
+      }
+      state.pendingDarkUpload = null;
+    } else if (id === "result-welcome-modal") {
+      localStorage.setItem(STORAGE_RESULT_TOUR_SEEN, "true");
+      stopTutorialVoice();
     }
+  }
+
+  function stopTutorialVoice() {
+    state.tutorialVoiceActive = false;
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function decodeJwtPayload(token) {
+    try {
+      const parts = String(token || "").split(".");
+      if (parts.length < 2) return null;
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+      const bin = atob(padded);
+      const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+      const jsonStr = new TextDecoder("utf-8").decode(bytes);
+      return JSON.parse(jsonStr);
+    } catch {
+      return null;
+    }
+  }
+
+  function isGoogleConfigured() {
+    return (
+      Boolean(GOOGLE_CLIENT_ID) &&
+      !GOOGLE_CLIENT_ID.startsWith("PEGA_AQUI") &&
+      !GOOGLE_CLIENT_ID.startsWith("TU_GOOGLE_CLIENT_ID") &&
+      GOOGLE_CLIENT_ID.endsWith(".apps.googleusercontent.com")
+    );
+  }
+
+  function renderGoogleAccountUI() {
+    const user = state.googleUser;
+    const signedIn = Boolean(user && user.sub);
+    el.btnGoogleHeader.classList.toggle("is-hidden", signedIn);
+    el.headerUserChip.classList.toggle("is-hidden", !signedIn);
+    el.googleSigninSettings.classList.toggle("is-hidden", signedIn);
+    el.googleProfileSettings.classList.toggle("is-hidden", !signedIn);
+    el.welcomeGoogleWrap.classList.toggle("is-hidden", signedIn);
+
+    if (signedIn) {
+      const displayName = user.name || user.email || "ClarIA";
+      const initial = displayName.trim().charAt(0).toUpperCase() || "C";
+      el.headerUserName.textContent = displayName.split(" ")[0];
+      el.settingsUserName.textContent = displayName;
+      el.settingsUserEmail.textContent = user.email || "";
+      el.headerUserInitial.textContent = initial;
+      el.settingsUserInitial.textContent = initial;
+      if (user.picture) {
+        el.headerUserAvatar.src = user.picture;
+        el.headerUserAvatar.alt = displayName;
+        el.headerUserAvatar.classList.remove("is-hidden");
+        el.headerUserInitial.classList.add("is-hidden");
+        el.settingsUserAvatar.src = user.picture;
+        el.settingsUserAvatar.alt = displayName;
+        el.settingsUserAvatar.classList.remove("is-hidden");
+        el.settingsUserInitial.classList.add("is-hidden");
+      } else {
+        el.headerUserAvatar.removeAttribute("src");
+        el.headerUserAvatar.classList.add("is-hidden");
+        el.headerUserInitial.classList.remove("is-hidden");
+        el.settingsUserAvatar.removeAttribute("src");
+        el.settingsUserAvatar.classList.add("is-hidden");
+        el.settingsUserInitial.classList.remove("is-hidden");
+      }
+    }
+  }
+
+  function markBothTutorialsIfReturning(docs) {
+    if (Array.isArray(docs) && docs.length > 0) {
+      state.hadPriorHistory = true;
+      localStorage.setItem(STORAGE_TUTORIAL_SEEN, "true");
+      localStorage.setItem(STORAGE_RESULT_TOUR_SEEN, "true");
+      stopTutorialVoice();
+      closeModal("welcome-modal");
+      closeModal("result-welcome-modal");
+      if (state.tourActive) {
+        finishTour();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  async function applyConnectedAccount(user, nextSessionId) {
+    const currentStored = localStorage.getItem(STORAGE_SESSION);
+    if (currentStored && !currentStored.startsWith("google_") && !currentStored.startsWith("user_")) {
+      localStorage.setItem(STORAGE_ANON_SESSION, currentStored);
+    }
+    state.googleUser = user;
+    localStorage.setItem(STORAGE_GOOGLE_USER, JSON.stringify(user));
+
+    state.sessionId = nextSessionId;
+    localStorage.setItem(STORAGE_SESSION, nextSessionId);
+    renderGoogleAccountUI();
+    updateSessionShareLink();
+    closeModal("account-modal");
+    closeModal("settings-modal");
+    showToast(t().googleSignedIn(user.name));
+
+    const docs = await loadDocuments();
+    markBothTutorialsIfReturning(docs);
+  }
+
+  async function handleGoogleCredential(response) {
+    const payload = decodeJwtPayload(response?.credential);
+    if (!payload || !payload.sub) {
+      showToast(t().errors.generic, true);
+      return;
+    }
+    const user = {
+      mode: "google",
+      sub: String(payload.sub),
+      name: String(payload.name || payload.email || "Usuario Google"),
+      email: String(payload.email || ""),
+      picture: String(payload.picture || ""),
+    };
+    await applyConnectedAccount(user, `google_${user.sub}`);
+  }
+
+  async function handleEmailAccountSubmit(e) {
+    e.preventDefault();
+    const name = el.accountNameInput.value.trim();
+    const email = el.accountEmailInput.value.trim().toLowerCase();
+    if (!name || !email || !email.includes("@")) {
+      showToast(t().accountInvalidToast, true);
+      return;
+    }
+    let encoded;
+    try {
+      encoded = btoa(email).replace(/=/g, "");
+    } catch {
+      encoded = btoa(unescape(encodeURIComponent(email))).replace(/=/g, "");
+    }
+    const sessionId = `user_${encoded}`.slice(0, 128);
+    const user = {
+      mode: "email",
+      sub: sessionId,
+      name,
+      email,
+      picture: "",
+    };
+    el.accountConnectForm.reset();
+    await applyConnectedAccount(user, sessionId);
+  }
+
+  async function handleGoogleLogout() {
+    state.googleUser = null;
+    state.hadPriorHistory = false;
+    localStorage.removeItem(STORAGE_GOOGLE_USER);
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // ignore
+    }
+    let fallbackId = localStorage.getItem(STORAGE_ANON_SESSION);
+    if (!fallbackId || fallbackId.startsWith("google_") || fallbackId.startsWith("user_")) {
+      fallbackId = crypto.randomUUID();
+    }
+    state.sessionId = fallbackId;
+    localStorage.setItem(STORAGE_SESSION, fallbackId);
+    renderGoogleAccountUI();
+    updateSessionShareLink();
+
+    if (state.activeView === "result") {
+      state.currentDoc = null;
+      stopAudioAndSpeech();
+      showView("home");
+    }
+    await loadDocuments();
+    showToast(t().googleSignedOut);
+  }
+
+  function initGoogleAuth() {
+    renderGoogleAccountUI();
+    if (!isGoogleConfigured()) {
+      el.btnGoogleFallbackSettings.classList.remove("is-hidden");
+      el.btnGoogleFallbackWelcome.classList.remove("is-hidden");
+      return;
+    }
+    const gsi = window.google?.accounts?.id;
+    if (!gsi || state.gisReady) return;
+    try {
+      gsi.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredential,
+        auto_select: false,
+      });
+      if (el.googleBtnSettings) {
+        el.googleBtnSettings.innerHTML = "";
+        gsi.renderButton(el.googleBtnSettings, {
+          type: "standard",
+          theme: state.theme === "dark" ? "filled_black" : "outline",
+          size: "large",
+          width: 320,
+          text: "continue_with",
+        });
+      }
+      if (el.googleBtnWelcome) {
+        el.googleBtnWelcome.innerHTML = "";
+        gsi.renderButton(el.googleBtnWelcome, {
+          type: "standard",
+          theme: state.theme === "dark" ? "filled_black" : "outline",
+          size: "large",
+          width: 320,
+          text: "continue_with",
+        });
+      }
+      el.btnGoogleFallbackSettings.classList.add("is-hidden");
+      el.btnGoogleFallbackWelcome.classList.add("is-hidden");
+      state.gisReady = true;
+    } catch {
+      // Keep custom fallback buttons cleanly visible without console errors
+    }
+  }
+
+  function maybeOpenFirstVisitTutorial(docs) {
+    if (markBothTutorialsIfReturning(docs)) {
+      return;
+    }
+    if (localStorage.getItem(STORAGE_TUTORIAL_SEEN) === "true") {
+      return;
+    }
+    openModal("welcome-modal");
+  }
+
+  function initDictationSupport() {
+    if (!SpeechRec) return;
+    el.btnDictateSearch.classList.remove("is-hidden");
+    el.btnDictateNote.classList.remove("is-hidden");
+  }
+
+  function stopDictation() {
+    if (state.activeRecognition) {
+      try {
+        state.activeRecognition.stop();
+      } catch {
+        // already stopped
+      }
+      state.activeRecognition = null;
+    }
+    state.activeDictateTarget = null;
+    el.btnDictateSearch.classList.remove("is-listening");
+    el.btnDictateSearch.setAttribute("aria-pressed", "false");
+    el.btnDictateNote.classList.remove("is-listening");
+    el.btnDictateNote.setAttribute("aria-pressed", "false");
+  }
+
+  function toggleDictation(target) {
+    if (!SpeechRec) return;
+    if (state.activeDictateTarget === target && state.activeRecognition) {
+      stopDictation();
+      return;
+    }
+    stopDictation();
+
+    const rec = new SpeechRec();
+    rec.lang = state.uiLang === "en" ? "en-US" : "es-MX";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+
+    const btn = target === "search" ? el.btnDictateSearch : el.btnDictateNote;
+    state.activeRecognition = rec;
+    state.activeDictateTarget = target;
+    btn.classList.add("is-listening");
+    btn.setAttribute("aria-pressed", "true");
+    showToast(t().dictatingToast);
+
+    rec.onresult = (event) => {
+      const spoken = String(event.results?.[0]?.[0]?.transcript || "").trim();
+      if (!spoken) return;
+      if (target === "search") {
+        el.docsSearch.value = spoken;
+        state.searchQuery = spoken;
+        renderDocsList();
+      } else {
+        const cur = el.editNoteInput.value.trim();
+        el.editNoteInput.value = cur ? `${cur} ${spoken}` : spoken;
+        el.editNoteInput.focus();
+      }
+    };
+    rec.onerror = () => {
+      showToast(t().dictateErrorToast, true);
+      stopDictation();
+    };
+    rec.onend = () => {
+      stopDictation();
+    };
+    try {
+      rec.start();
+    } catch {
+      showToast(t().dictateErrorToast, true);
+      stopDictation();
+    }
+  }
+
+  function escapeIcs(str) {
+    return String(str || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\n/g, "\\n")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,");
+  }
+
+  function formatIcsLocal(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  }
+
+  function downloadCalendarReminder() {
+    const doc = state.currentDoc;
+    const view = getActiveDocView();
+    if (!doc || !view) return;
+    const s = t();
+    const title = view.tipo_documento || s.pageTitle;
+    const explain = String(view.explicacion_sencilla || view.resumen || "").trim();
+    const note = String(doc.nota_personal || "").trim();
+    const pasos = Array.isArray(view.pasos) ? view.pasos : [];
+    const descParts = [
+      explain,
+      note ? `${s.personalNoteHeading}: ${note}` : "",
+      pasos.map((p, i) => `${i + 1}. ${p}`).join("\n"),
+    ].filter(Boolean);
+
+    const start = new Date();
+    start.setDate(start.getDate() + 1);
+    start.setHours(9, 0, 0, 0);
+    const end = new Date(start.getTime() + 30 * 60000);
+    const stamp = `${formatIcsLocal(new Date())}`;
+
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//ClarIA//Recordatorio//ES",
+      "BEGIN:VEVENT",
+      `UID:claria-${doc.doc_id || Date.now()}@claria.app`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART:${formatIcsLocal(start)}`,
+      `DTEND:${formatIcsLocal(end)}`,
+      `SUMMARY:${escapeIcs(`ClarIA: ${title}`)}`,
+      `DESCRIPTION:${escapeIcs(descParts.join("\n\n"))}`,
+      "BEGIN:VALARM",
+      "TRIGGER:-PT15M",
+      "ACTION:DISPLAY",
+      `DESCRIPTION:${escapeIcs(title)}`,
+      "END:VALARM",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "claria-recordatorio.ics";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(s.calendarSaved);
+  }
+
+  function activeTourSteps() {
+    const s = t();
+    return state.tourMode === "result" ? s.resultTourSteps : s.tourSteps;
+  }
+
+  function resolveTourTarget(step) {
+    if (!step) return null;
+    const selectors = [step.target, step.fallback].filter(Boolean);
+    for (const sel of selectors) {
+      const node = document.querySelector(sel);
+      if (node) {
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return node;
+      }
+    }
+    return step.target ? document.querySelector(step.target) : null;
+  }
+
+  function positionTourElements() {
+    if (!state.tourActive) return;
+    const steps = activeTourSteps();
+    const step = steps[state.tourStep];
+    const target = resolveTourTarget(step);
+    if (!target) return;
+
+    const r = target.getBoundingClientRect();
+    const pad = 8;
+    el.tourRing.style.left = `${Math.max(4, r.left - pad)}px`;
+    el.tourRing.style.top = `${Math.max(4, r.top - pad)}px`;
+    el.tourRing.style.width = `${Math.max(40, r.width + pad * 2)}px`;
+    el.tourRing.style.height = `${Math.max(40, r.height + pad * 2)}px`;
+
+    const centerY = r.top + r.height / 2;
+    if (centerY > window.innerHeight * 0.52) {
+      el.tourCard.style.top = "18px";
+      el.tourCard.style.bottom = "auto";
+    } else {
+      el.tourCard.style.top = "auto";
+      el.tourCard.style.bottom = "18px";
+    }
+  }
+
+  function renderTourStep(shouldSpeak = true) {
+    const s = t();
+    const steps = activeTourSteps();
+    if (state.tourStep >= steps.length) {
+      finishTour();
+      return;
+    }
+    const step = steps[state.tourStep];
+    const target = resolveTourTarget(step);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    el.tourProgress.textContent = `${state.tourStep + 1} / ${steps.length}`;
+    el.tourStepTitle.textContent = step.title;
+    el.tourStepBody.textContent = step.body;
+    el.btnTourPrev.textContent = s.tourPrev;
+    el.btnTourPrev.disabled = state.tourStep === 0;
+    el.btnTourNext.textContent = state.tourStep === steps.length - 1 ? s.tourDone : s.tourNext;
+    el.btnTourSkip.textContent = s.tourSkip;
+
+    requestAnimationFrame(positionTourElements);
+    setTimeout(positionTourElements, 280);
+
+    if (shouldSpeak && state.tourActive && state.tutorialVoiceActive && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(`${step.title}. ${step.body}`);
+      u.lang = state.uiLang === "en" ? "en-US" : "es-MX";
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+    }
+  }
+
+  function startTour(withVoice, mode = "home") {
+    closeModal("welcome-modal");
+    closeModal("result-welcome-modal");
+    closeModal("help-modal");
+    closeModal("settings-modal");
+    stopAudioAndSpeech();
+    if (mode === "home") {
+      showView("home");
+    }
+    state.tourActive = true;
+    state.tourMode = mode === "result" ? "result" : "home";
+    state.tutorialVoiceActive = Boolean(withVoice);
+    state.tourStep = 0;
+    el.tourOverlay.classList.remove("is-hidden");
+    window.addEventListener("resize", positionTourElements);
+    window.addEventListener("scroll", positionTourElements, true);
+    renderTourStep(true);
+  }
+
+  function finishTour() {
+    if (state.tourMode === "result") {
+      localStorage.setItem(STORAGE_RESULT_TOUR_SEEN, "true");
+    } else {
+      localStorage.setItem(STORAGE_TUTORIAL_SEEN, "true");
+    }
+    state.tourActive = false;
+    el.tourOverlay.classList.add("is-hidden");
+    window.removeEventListener("resize", positionTourElements);
+    window.removeEventListener("scroll", positionTourElements, true);
+    stopTutorialVoice();
   }
 
   function setLanguage(lang) {
@@ -1841,16 +2769,19 @@
       el.audioPlayIcon.textContent = "❚❚";
       el.audioSubtitle.textContent = t().audioPlaying;
       el.audioEq.classList.add("is-playing");
+      setSpeakingNode(el.audioCard);
     });
     el.audioPlayer.addEventListener("pause", () => {
       el.audioPlayIcon.textContent = "▶";
       el.audioSubtitle.textContent = el.audioPlayer.ended ? t().audioSub : t().audioPaused;
       el.audioEq.classList.remove("is-playing");
+      if (state.speakingNode === el.audioCard) setSpeakingNode(null);
     });
     el.audioPlayer.addEventListener("ended", () => {
       el.audioPlayIcon.textContent = "▶";
       el.audioSubtitle.textContent = t().audioSub;
       el.audioEq.classList.remove("is-playing");
+      if (state.speakingNode === el.audioCard) setSpeakingNode(null);
     });
     el.audioPlayer.addEventListener("timeupdate", () => {
       const cur = el.audioPlayer.currentTime || 0;
@@ -1864,11 +2795,105 @@
     });
 
     el.btnTranslate.addEventListener("click", handleTranslate);
+    el.btnCalendar.addEventListener("click", downloadCalendarReminder);
     el.btnPrint.addEventListener("click", () => window.print());
     el.btnEditDoc.addEventListener("click", () => openEditModal(null));
     el.editDocForm.addEventListener("submit", handleSaveEdit);
     el.btnDeleteDoc.addEventListener("click", () => openDeleteModal(state.currentDoc));
     el.deleteConfirmBtn.addEventListener("click", handleConfirmDelete);
+
+    el.btnDictateSearch.addEventListener("click", () => toggleDictation("search"));
+    el.btnDictateNote.addEventListener("click", () => toggleDictation("note"));
+
+    const triggerGoogleAction = () => {
+      if (!isGoogleConfigured()) {
+        closeModal("welcome-modal");
+        closeModal("settings-modal");
+        openModal("account-modal");
+        el.accountNameInput.focus();
+        return;
+      }
+      initGoogleAuth();
+      if (window.google?.accounts?.id) {
+        try {
+          window.google.accounts.id.prompt();
+        } catch {
+          openModal("settings-modal");
+        }
+      } else {
+        openModal("settings-modal");
+      }
+    };
+    el.btnGoogleHeader.addEventListener("click", triggerGoogleAction);
+    el.btnGoogleFallbackSettings.addEventListener("click", triggerGoogleAction);
+    el.btnGoogleFallbackWelcome.addEventListener("click", triggerGoogleAction);
+    el.accountConnectForm.addEventListener("submit", handleEmailAccountSubmit);
+    el.btnGoogleLogoutHeader.addEventListener("click", handleGoogleLogout);
+    el.btnGoogleLogoutSettings.addEventListener("click", handleGoogleLogout);
+
+    const replayTour = () => {
+      stopTutorialVoice();
+      closeModal("help-modal");
+      closeModal("settings-modal");
+      showView("home");
+      openModal("welcome-modal");
+    };
+    el.btnReplayTourHelp.addEventListener("click", replayTour);
+    el.btnReplayTourSettings.addEventListener("click", replayTour);
+
+    el.btnWelcomeVoice.addEventListener("click", () => startTour(true, "home"));
+    el.btnWelcomeVisual.addEventListener("click", () => startTour(false, "home"));
+    el.btnWelcomeSkip.addEventListener("click", () => {
+      localStorage.setItem(STORAGE_TUTORIAL_SEEN, "true");
+      stopTutorialVoice();
+      closeModal("welcome-modal");
+    });
+
+    el.btnResultTour.addEventListener("click", () => openModal("result-welcome-modal"));
+    el.btnResTourVoice.addEventListener("click", () => startTour(true, "result"));
+    el.btnResTourVisual.addEventListener("click", () => startTour(false, "result"));
+    el.btnResTourSkip.addEventListener("click", () => {
+      localStorage.setItem(STORAGE_RESULT_TOUR_SEEN, "true");
+      stopTutorialVoice();
+      closeModal("result-welcome-modal");
+    });
+
+    el.btnTourPrev.addEventListener("click", () => {
+      if (state.tourStep > 0) {
+        state.tourStep -= 1;
+        renderTourStep(true);
+      }
+    });
+    el.btnTourNext.addEventListener("click", () => {
+      if (state.tourStep < activeTourSteps().length - 1) {
+        state.tourStep += 1;
+        renderTourStep(true);
+      } else {
+        finishTour();
+      }
+    });
+    el.btnTourSkip.addEventListener("click", finishTour);
+
+    el.btnDarkRetake.addEventListener("click", () => {
+      closeModal("dark-photo-modal");
+      openCameraFlow();
+    });
+    el.btnDarkSend.addEventListener("click", async () => {
+      const pending = state.pendingDarkUpload;
+      if (!pending) return;
+      const base64 = pending.base64;
+      const thumbUrl = pending.thumbUrl;
+      state.pendingDarkUpload = null;
+      document.getElementById("dark-photo-modal").classList.add("is-hidden");
+      startScanner(thumbUrl);
+      try {
+        await uploadEncodedImage(base64);
+      } catch (err) {
+        stopScanner();
+        showView("home");
+        showToast(err.message, true);
+      }
+    });
 
     document.querySelectorAll("[data-close]").forEach((node) => {
       node.addEventListener("click", () => closeModal(node.dataset.close));
@@ -1910,7 +2935,29 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        ["webcam-modal", "photo-modal", "help-modal", "settings-modal", "edit-modal", "delete-modal"].forEach(closeModal);
+        if (state.tourActive) {
+          finishTour();
+        }
+        if (!document.getElementById("welcome-modal").classList.contains("is-hidden")) {
+          localStorage.setItem(STORAGE_TUTORIAL_SEEN, "true");
+          stopTutorialVoice();
+          closeModal("welcome-modal");
+        }
+        if (!document.getElementById("result-welcome-modal").classList.contains("is-hidden")) {
+          localStorage.setItem(STORAGE_RESULT_TOUR_SEEN, "true");
+          stopTutorialVoice();
+          closeModal("result-welcome-modal");
+        }
+        [
+          "webcam-modal",
+          "photo-modal",
+          "help-modal",
+          "settings-modal",
+          "edit-modal",
+          "delete-modal",
+          "dark-photo-modal",
+          "account-modal",
+        ].forEach(closeModal);
       } else if (state.activeView === "result" && state.stepMode === "focus") {
         const pasos = getActiveDocView()?.pasos || [];
         if (e.key === "ArrowLeft" && state.focusIndex > 0) {
@@ -1924,9 +2971,17 @@
     });
   }
 
-  applyTheme();
-  applyTextSize();
-  applyUiLanguage();
-  bindEvents();
-  loadDocuments();
+  async function initApp() {
+    applyTheme();
+    applyTextSize();
+    applyUiLanguage();
+    initDictationSupport();
+    initGoogleAuth();
+    window.addEventListener("load", initGoogleAuth, { once: true });
+    bindEvents();
+    const docs = await loadDocuments();
+    maybeOpenFirstVisitTutorial(docs);
+  }
+
+  initApp();
 })();

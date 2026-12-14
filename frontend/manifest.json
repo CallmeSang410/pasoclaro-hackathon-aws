@@ -1,0 +1,19 @@
+{
+  "name": "ClarIA — Tus papeles, paso a paso",
+  "short_name": "ClarIA",
+  "description": "Entiende recetas médicas, recibos, cartas y trámites en pasos sencillos y con lectura en voz alta.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#114B8A",
+  "background_color": "#F7F3EC",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F7F3EC'/%3E%3Cpath d='M45 36.5A18 18 0 1 1 42.5 17' fill='none' stroke='%23114B8A' stroke-width='5.5' stroke-linecap='round'/%3E%3Cpath d='M41 41l12 12' stroke='%23114B8A' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M18 22h10M18 27h8M18 32h10M18 37h7' stroke='%2394A3B8' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='32' y='31' width='3.2' height='7' rx='1.5' fill='%230E7C66'/%3E%3Crect x='37' y='26' width='3.2' height='12' rx='1.5' fill='%230E7C66'/%3E%3Crect x='42' y='21' width='3.2' height='17' rx='1.5' fill='%230E7C66'/%3E%3Cpath d='M49 9l1.8 4.2L55 15l-4.2 1.8L49 21l-1.8-4.2L43 15l4.2-1.8z' fill='%23E69F00'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -3,12 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#114B8A">
   <title>ClarIA</title>
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F7F3EC'/%3E%3Cpath d='M45 36.5A18 18 0 1 1 42.5 17' fill='none' stroke='%23114B8A' stroke-width='5.5' stroke-linecap='round'/%3E%3Cpath d='M41 41l12 12' stroke='%23114B8A' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M18 22h10M18 27h8M18 32h10M18 37h7' stroke='%2394A3B8' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='32' y='31' width='3.2' height='7' rx='1.5' fill='%230E7C66'/%3E%3Crect x='37' y='26' width='3.2' height='12' rx='1.5' fill='%230E7C66'/%3E%3Crect x='42' y='21' width='3.2' height='17' rx='1.5' fill='%230E7C66'/%3E%3Cpath d='M49 9l1.8 4.2L55 15l-4.2 1.8L49 21l-1.8-4.2L43 15l4.2-1.8z' fill='%23E69F00'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content" id="skip-link">Ir al contenido principal</a>
@@ -43,6 +46,20 @@
         <button type="button" id="btn-text-size" class="ctrl-pill" aria-label="Cambiar tamaño de letra">A+</button>
         <button type="button" id="btn-theme" class="ctrl-pill" aria-label="Cambiar modo claro u oscuro" aria-pressed="false">🌙</button>
         <button type="button" id="btn-lang" class="ctrl-pill" aria-label="Cambiar idioma">ES</button>
+        <button type="button" id="btn-google-header" class="ctrl-pill google-header-btn" aria-label="Continuar con Google" title="Continuar con Google">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.1Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.1C6.23 6.86 8.88 4.75 12 4.75Z"/>
+          </svg>
+        </button>
+        <div id="header-user-chip" class="user-chip is-hidden">
+          <img id="header-user-avatar" class="user-avatar is-hidden" src="" alt="" referrerpolicy="no-referrer">
+          <span id="header-user-initial" class="user-avatar-initial is-hidden" aria-hidden="true"></span>
+          <span id="header-user-name" class="user-chip-name"></span>
+          <button type="button" id="btn-google-logout-header" class="user-chip-logout" aria-label="Cerrar sesión de Google" title="Cerrar sesión">✕</button>
+        </div>
         <button type="button" id="btn-settings-top" class="ctrl-pill" aria-label="Abrir ajustes">⚙️</button>
       </div>
     </div>
@@ -89,6 +106,13 @@
         </label>
       </div>
 
+      <div id="scope-ribbon" class="scope-ribbon" role="note">
+        <span aria-hidden="true">💡</span>
+        <p id="scope-ribbon-text" class="scope-ribbon-text">
+          ClarIA está diseñada para leer recetas médicas, recibos, cartas y trámites cotidianos.
+        </p>
+      </div>
+
       <div id="drop-paste-zone" class="drop-zone" tabindex="0" aria-label="Arrastrar imagen o pegar con Ctrl más V">
         <span aria-hidden="true">📋</span>
         <p id="drop-paste-text" class="drop-text">
@@ -105,8 +129,11 @@
         </div>
 
         <div class="docs-toolbar">
-          <label for="docs-search" class="sr-only" id="search-sr-label">Buscar documento</label>
-          <input id="docs-search" type="search" class="search-field" placeholder="Buscar por nombre o resumen..." autocomplete="off">
+          <div class="search-wrap">
+            <label for="docs-search" class="sr-only" id="search-sr-label">Buscar documento</label>
+            <input id="docs-search" type="search" class="search-field" placeholder="Buscar por nombre o resumen..." autocomplete="off">
+            <button type="button" id="btn-dictate-search" class="mic-btn is-hidden" aria-label="Dictar búsqueda por voz" aria-pressed="false">🎙️</button>
+          </div>
           <div class="chips-row" role="group" aria-label="Filtrar por categoría" id="filter-chips">
             <button type="button" class="chip-btn is-active" data-filter="all" aria-pressed="true">Todos</button>
             <button type="button" class="chip-btn" data-filter="pending" aria-pressed="false">Pendientes</button>
@@ -216,17 +243,20 @@
                 ← <span id="back-home-label">Inicio</span>
               </button>
               <span id="result-category" class="category-pill">💊 Salud</span>
-              <button type="button" id="btn-view-photo-mob" class="ghost-pill mobile-only">
-                👁️ <span id="view-photo-label">Ver foto</span>
-              </button>
+              <div class="doc-nav-right">
+                <button type="button" id="btn-view-photo-mob" class="ghost-pill mobile-only">
+                  👁️ <span id="view-photo-label">Ver foto</span>
+                </button>
+                <button type="button" id="btn-result-tour" class="ghost-pill" aria-label="Ver guía de resultados">
+                  🎓 <span id="result-tour-label">Guía</span>
+                </button>
+                <button type="button" id="btn-edit-doc" class="ghost-pill edit-title-btn" aria-label="Editar documento">
+                  ✏️ <span id="edit-doc-label">Editar</span>
+                </button>
+              </div>
             </div>
 
-            <div class="doc-title-row">
-              <h1 id="result-title" class="doc-title">Documento</h1>
-              <button type="button" id="btn-edit-doc" class="ghost-pill edit-title-btn no-print" aria-label="Editar documento">
-                ✏️ <span id="edit-doc-label">Editar</span>
-              </button>
-            </div>
+            <h1 id="result-title" class="doc-title">Documento</h1>
             <div id="simple-explain-card" class="simple-explain-card is-hidden">
               <p id="simple-explain-heading" class="simple-explain-heading">💡 En palabras sencillas</p>
               <p id="simple-explain-text" class="simple-explain-text"></p>
@@ -260,22 +290,6 @@
               <span aria-hidden="true">🎉</span>
               <p id="celebration-text" class="celebration-text">¡Listo! Completaste todos los pasos</p>
             </div>
-
-            <!-- Barra de acciones limpia -->
-            <div class="doc-actions-bar no-print">
-              <button type="button" id="btn-translate" class="btn btn-outline">
-                🌐 <span id="translate-label">Traducir</span>
-              </button>
-              <a id="btn-whatsapp" class="btn btn-outline" href="#" target="_blank" rel="noopener noreferrer">
-                📲 <span id="whatsapp-label">WhatsApp</span>
-              </a>
-              <button type="button" id="btn-print" class="btn btn-outline">
-                🖨️ <span id="print-label">Imprimir</span>
-              </button>
-              <button type="button" id="btn-new-doc" class="btn btn-primary">
-                + <span id="new-doc-label">Nuevo documento</span>
-              </button>
-            </div>
           </header>
 
           <!-- Alerta de verificación -->
@@ -284,9 +298,12 @@
             <p id="verify-banner-text" class="alert-text"></p>
           </div>
 
-          <!-- Caso categoria === "otro" sin pasos -->
-          <div id="otro-fallback" class="card otro-fallback is-hidden no-print">
-            <button type="button" id="btn-retry-photo" class="btn btn-primary btn-full">
+          <!-- Caso categoria === "otro" / fuera de rango -->
+          <div id="otro-fallback" class="card scope-warning-card is-hidden" role="note">
+            <p id="otro-title" class="scope-warning-title">⚠️ Este archivo no parece ser una receta, recibo o trámite cotidiano.</p>
+            <p id="otro-desc" class="scope-warning-text">ClarIA está pensada para documentos de texto del día a día; por eso, la interpretación podría no ser exacta o adecuada para este caso.</p>
+            <p id="otro-tip" class="scope-warning-tip">Intenta con una foto clara de una receta médica, factura de servicio, carta o formulario.</p>
+            <button type="button" id="btn-retry-photo" class="btn btn-primary btn-full no-print">
               📷 <span id="retry-photo-label">Intentar con otra foto</span>
             </button>
           </div>
@@ -308,6 +325,27 @@
             <p id="aviso-heading" class="aviso-heading">Aviso importante</p>
             <p id="aviso-text" class="aviso-text"></p>
           </aside>
+
+          <!-- Barra de acciones al final (después de los pasos) -->
+          <div id="result-actions-bar" class="card doc-actions-card no-print">
+            <div class="doc-actions-bar">
+              <button type="button" id="btn-translate" class="btn btn-outline">
+                🌐 <span id="translate-label">Traducir</span>
+              </button>
+              <button type="button" id="btn-calendar" class="btn btn-outline">
+                📅 <span id="calendar-label">Recordatorio</span>
+              </button>
+              <a id="btn-whatsapp" class="btn btn-outline" href="#" target="_blank" rel="noopener noreferrer">
+                📲 <span id="whatsapp-label">WhatsApp</span>
+              </a>
+              <button type="button" id="btn-print" class="btn btn-outline">
+                🖨️ <span id="print-label">Imprimir</span>
+              </button>
+              <button type="button" id="btn-new-doc" class="btn btn-primary">
+                + <span id="new-doc-label">Nuevo documento</span>
+              </button>
+            </div>
+          </div>
 
           <div class="doc-danger-row no-print">
             <button type="button" id="btn-delete-doc" class="btn btn-danger-outline" aria-label="Eliminar documento">
@@ -397,6 +435,9 @@
         <button type="button" class="ctrl-pill" data-close="help-modal" aria-label="Cerrar ayuda">✕</button>
       </div>
       <ol id="help-steps" class="help-steps"></ol>
+      <button type="button" id="btn-replay-tour-help" class="btn btn-outline btn-full modal-stack-btn">
+        🎓 <span id="replay-tour-help-label">Volver a ver la guía</span>
+      </button>
       <button type="button" class="btn btn-primary btn-full" data-close="help-modal" id="help-close-btn">Entendido</button>
     </div>
   </div>
@@ -435,6 +476,32 @@
         </div>
       </div>
 
+      <div id="google-account-block" class="setting-block google-account-block">
+        <p id="set-google-heading" class="setting-label">Cuenta de Google (opcional)</p>
+        <p id="set-google-desc" class="sync-desc">Conecta tu cuenta para conservar tus documentos en cualquier dispositivo.</p>
+        <div id="google-signin-settings">
+          <div id="google-btn-settings" class="google-gsi-slot"></div>
+          <button type="button" id="btn-google-fallback-settings" class="btn btn-outline btn-full google-custom-btn">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
+              <path fill="#FBBC05" d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.1Z"/>
+              <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.1C6.23 6.86 8.88 4.75 12 4.75Z"/>
+            </svg>
+            <span id="google-btn-settings-label">Continuar con Google</span>
+          </button>
+        </div>
+        <div id="google-profile-settings" class="google-profile-card is-hidden">
+          <img id="settings-user-avatar" class="settings-user-avatar is-hidden" src="" alt="" referrerpolicy="no-referrer">
+          <span id="settings-user-initial" class="settings-user-avatar user-avatar-initial is-hidden" aria-hidden="true"></span>
+          <div class="google-profile-meta">
+            <p id="settings-user-name" class="google-profile-name"></p>
+            <p id="settings-user-email" class="google-profile-email"></p>
+          </div>
+          <button type="button" id="btn-google-logout-settings" class="btn btn-outline btn-full">Cerrar sesión</button>
+        </div>
+      </div>
+
       <div class="setting-block sync-block">
         <p id="sync-heading" class="setting-label">Retomar en otro dispositivo</p>
         <p id="sync-desc" class="sync-desc">Copia tu enlace de sesión para ver este mismo historial en tu celular o computadora:</p>
@@ -450,6 +517,9 @@
         </div>
       </div>
 
+      <button type="button" id="btn-replay-tour-settings" class="btn btn-outline btn-full modal-stack-btn">
+        🎓 <span id="replay-tour-settings-label">Volver a ver la guía</span>
+      </button>
       <button type="button" class="btn btn-primary btn-full" data-close="settings-modal" id="settings-done-btn">Listo</button>
     </div>
   </div>
@@ -468,7 +538,12 @@
           <input id="edit-title-input" type="text" class="form-input" maxlength="200" required>
         </div>
         <div class="form-field">
-          <label for="edit-note-input" id="edit-note-label" class="form-label">Nota personal (opcional)</label>
+          <div class="form-label-row">
+            <label for="edit-note-input" id="edit-note-label" class="form-label">Nota personal (opcional)</label>
+            <button type="button" id="btn-dictate-note" class="mic-btn mic-btn-labeled is-hidden" aria-label="Dictar nota personal por voz" aria-pressed="false">
+              🎙️ <span id="dictate-note-label">Dictar</span>
+            </button>
+          </div>
           <textarea id="edit-note-input" class="form-textarea" rows="2" maxlength="1000" placeholder="Ej. Comprar en farmacia del centro"></textarea>
         </div>
         <div id="edit-steps-group" class="form-field">
@@ -495,6 +570,139 @@
       <div class="modal-actions-row">
         <button type="button" id="delete-cancel-btn" class="btn btn-outline" data-close="delete-modal">Cancelar</button>
         <button type="button" id="delete-confirm-btn" class="btn btn-danger">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BIENVENIDA INICIAL -->
+  <div id="welcome-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="modal-backdrop"></div>
+    <div class="modal-sheet welcome-sheet">
+      <div class="welcome-badge" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle class="logo-ring-bg" cx="32" cy="32" r="30" />
+          <path class="logo-lens" d="M44.5 36.5A17.5 17.5 0 1 1 42 17" stroke-width="5.2" stroke-linecap="round" />
+          <path class="logo-lens" d="M40.5 40.5L52 52" stroke-width="5.6" stroke-linecap="round" />
+          <path class="logo-lines" d="M18 22.5H28.5M18 27.5H26.5M18 32.5H28.5M18 37.5H25.5" stroke-width="2.6" stroke-linecap="round" />
+          <rect class="logo-bars" x="32" y="31.5" width="3.2" height="7" rx="1.6" />
+          <rect class="logo-bars" x="37" y="26.5" width="3.2" height="12" rx="1.6" />
+          <rect class="logo-bars" x="42" y="21.5" width="3.2" height="17" rx="1.6" />
+          <path class="logo-spark" d="M49.5 8.5L51.3 12.7L55.5 14.5L51.3 16.3L49.5 20.5L47.7 16.3L43.5 14.5L47.7 12.7Z" />
+        </svg>
+      </div>
+      <h2 id="welcome-title" class="welcome-title">Bienvenido a ClarIA</h2>
+      <p id="welcome-desc" class="welcome-desc">
+        Te ayudo a entender recetas médicas, recibos de servicios, cartas y trámites en pasos sencillos y con lectura en voz alta.
+      </p>
+      <div class="welcome-actions">
+        <button type="button" id="btn-welcome-voice" class="btn btn-primary btn-full welcome-btn">
+          🔊 Iniciar guía con voz
+        </button>
+        <button type="button" id="btn-welcome-visual" class="btn btn-outline btn-full welcome-btn">
+          👀 Iniciar guía sin voz
+        </button>
+        <button type="button" id="btn-welcome-skip" class="btn btn-ghost-link btn-full">
+          Ir directo a la aplicación →
+        </button>
+      </div>
+      <div id="welcome-google-wrap" class="welcome-google-wrap">
+        <p id="welcome-google-hint" class="welcome-google-hint">¿Ya usaste ClarIA con Google?</p>
+        <div id="google-btn-welcome" class="google-gsi-slot"></div>
+        <button type="button" id="btn-google-fallback-welcome" class="btn btn-outline btn-full google-custom-btn">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.9l-3.88-3c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.29A7.19 7.19 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.39l4.01-3.1Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.61l4.01 3.1C6.23 6.86 8.88 4.75 12 4.75Z"/>
+          </svg>
+          <span id="google-btn-welcome-label">Continuar con Google</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TUTORIAL GUIADO INTERACTIVO (SPOTLIGHT) -->
+  <div id="tour-overlay" class="tour-overlay is-hidden no-print">
+    <div id="tour-ring" class="tour-ring" aria-hidden="true"></div>
+    <div id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-step-title">
+      <div class="tour-head">
+        <span id="tour-progress" class="category-pill">1 / 4</span>
+        <button type="button" id="btn-tour-skip" class="ghost-pill">Saltar guía</button>
+      </div>
+      <h3 id="tour-step-title" class="tour-title"></h3>
+      <p id="tour-step-body" class="tour-body"></p>
+      <div class="tour-nav">
+        <button type="button" id="btn-tour-prev" class="btn btn-outline">← Anterior</button>
+        <button type="button" id="btn-tour-next" class="btn btn-primary">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DETECTOR DE FOTO MUY OSCURA -->
+  <div id="dark-photo-modal" class="modal is-hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="dark-modal-title" aria-describedby="dark-modal-desc">
+    <div class="modal-backdrop" data-close="dark-photo-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="dark-modal-title" class="modal-title">La foto parece muy oscura</h3>
+        <button type="button" class="ctrl-pill" id="dark-close-x" data-close="dark-photo-modal" aria-label="Cerrar aviso">✕</button>
+      </div>
+      <img id="dark-photo-thumb" src="" alt="Vista previa de la foto oscura" class="dark-preview-img">
+      <p id="dark-modal-desc" class="delete-confirm-text">
+        Si la foto tiene poca luz, algunas palabras pequeñas podrían costar más trabajo al leerlas. ¿Quieres tomar otra con más luz o enviarla así?
+      </p>
+      <div class="modal-actions-row dark-actions-row">
+        <button type="button" id="btn-dark-retake" class="btn btn-primary">📷 Tomar otra foto con más luz</button>
+        <button type="button" id="btn-dark-send" class="btn btn-outline">Enviar de todos modos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CONECTAR CUENTA POR CORREO (MODO HÍBRIDO) -->
+  <div id="account-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
+    <div class="modal-backdrop" data-close="account-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="account-modal-title" class="modal-title">Conectar tu cuenta</h3>
+        <button type="button" class="ctrl-pill" id="account-close-x" data-close="account-modal" aria-label="Cerrar conexión de cuenta">✕</button>
+      </div>
+      <p id="account-modal-desc" class="sync-desc">
+        Escribe tu nombre y correo electrónico para guardar tus recetas y trámites en cualquier dispositivo.
+      </p>
+      <form id="account-connect-form" class="edit-doc-form" novalidate>
+        <div class="form-field">
+          <label for="account-name-input" id="account-name-label" class="form-label">Tu nombre</label>
+          <input id="account-name-input" type="text" class="form-input" maxlength="80" placeholder="Ej. María González" required>
+        </div>
+        <div class="form-field">
+          <label for="account-email-input" id="account-email-label" class="form-label">Tu correo electrónico</label>
+          <input id="account-email-input" type="email" class="form-input" maxlength="120" placeholder="Ej. maria@gmail.com" required>
+        </div>
+        <div class="modal-actions-row">
+          <button type="button" id="account-cancel-btn" class="btn btn-outline" data-close="account-modal">Cancelar</button>
+          <button type="submit" id="account-submit-btn" class="btn btn-primary">Conectar cuenta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BIENVENIDA TUTORIAL FASE 2 (RESULTADO) -->
+  <div id="result-welcome-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="result-welcome-title">
+    <div class="modal-backdrop" data-close="result-welcome-modal"></div>
+    <div class="modal-sheet welcome-sheet">
+      <h2 id="result-welcome-title" class="welcome-title">¡Ya tienes tu guía lista!</h2>
+      <p id="result-welcome-desc" class="welcome-desc">
+        ¿Quieres que te enseñe rápido cómo escuchar tu documento, marcar los pasos y usar las herramientas de ayuda?
+      </p>
+      <div class="welcome-actions">
+        <button type="button" id="btn-res-tour-voice" class="btn btn-primary btn-full welcome-btn">
+          🔊 Escuchar guía de resultados
+        </button>
+        <button type="button" id="btn-res-tour-visual" class="btn btn-outline btn-full welcome-btn">
+          👀 Leer guía sin voz
+        </button>
+        <button type="button" id="btn-res-tour-skip" class="btn btn-ghost-link btn-full">
+          Entendido, ir a mis pasos →
+        </button>
       </div>
     </div>
   </div>
