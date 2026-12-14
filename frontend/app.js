@@ -2216,6 +2216,13 @@
       delete state.audioCache[`${updated.doc_id}:en`];
       stopAudioAndSpeech();
 
+      // Translations still valid after the edit (the backend clears them only when the title or steps change).
+      if (updated.traducciones && typeof updated.traducciones === "object") {
+        for (const [lang, tr] of Object.entries(updated.traducciones)) {
+          if (tr && typeof tr === "object" && Array.isArray(tr.pasos)) state.translations[lang] = tr;
+        }
+      }
+
       const idxInList = state.allDocs.findIndex((d) => d.doc_id === updated.doc_id);
       if (idxInList >= 0) {
         state.allDocs[idxInList] = updated;
@@ -2224,6 +2231,9 @@
       renderDocsList();
       closeModal("edit-modal");
       showToast(s.changesSaved);
+      if (state.activeDocLang !== state.uiLang) {
+        translateDocTo(state.uiLang); // the edited text is shown again in the interface language
+      }
     } catch (err) {
       showToast(err.message, true);
     } finally {
