@@ -135,6 +135,17 @@ class TestNormalizarAnalisis(unittest.TestCase):
     def test_requiere_verificacion_como_texto(self):
         self.assertTrue(normalizar_analisis({"requiere_verificacion": "true"})["requiere_verificacion"])
 
+    def test_pasos_limpios_no_activan_falsa_alarma(self):
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "resumen": "Indicaciones claras para tu receta médica.",
+            "pasos": ["Toma Paracetamol 500 mg 4 veces al día (cada 6 horas)."],
+            "datos_clave": [_dato("medicamento", "Paracetamol", "Paracetamol", seguro=True)],
+            "requiere_verificacion": True,
+        })
+        self.assertFalse(r["requiere_verificacion"])
+        self.assertEqual(r["resumen"], "Indicaciones claras para tu receta médica.")
+
     def test_maximo_8_pasos_y_frecuencias(self):
         r = normalizar_analisis({"pasos": ["Tomar X una vez cada 12 horas"] + [f"p{i}" for i in range(10)]})
         self.assertEqual(len(r["pasos"]), 8)

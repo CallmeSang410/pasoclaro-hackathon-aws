@@ -185,7 +185,7 @@ no una descripcion", "seguro": true o false}],
   "campos": [{"nombre": "nombre del campo tal como aparece, sin asteriscos", "que_escribir": "que escribir, en \
 palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
 encuentra la persona ese dato", "privado": true o false}],
-  "resumen": "explicacion muy sencilla (nivel primaria), 2 a 4 frases, sin tecnicismos",
+  "resumen": "UNA sola oracion corta introductoria (maximo 20 palabras) en lenguaje muy sencillo, sin repetir los pasos",
   "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
   "requiere_verificacion": true o false,
   "pago": {"monto": "monto total a pagar copiado exactamente como aparece, con su moneda, o null", \
@@ -199,30 +199,29 @@ Reglas:
 documento ni texto util en absoluto (p. ej. una foto totalmente en negro o un paisaje sin texto); explicalo en \
 "resumen". NUNCA te rindas ni devuelvas "otro" solo porque falten letras, haya sombras, dedos tapando bordes, \
 arrugas, rotacion ligera, texto manuscrito o la foto no sea perfecta.
-2. Lectura profunda de todo el documento: analiza encabezados, sellos, tablas, notas al margen, letras pequenas y \
-texto manuscrito (como recetas medicas), incluso si la imagen esta ligeramente rotada, oscura o con pliegues. \
-Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10). \
-Incluye un paso por cada medicamento, indicacion, examen, cita, pago, requisito y senal de alarma del documento; \
-no omitas ninguno (si no caben, junta los mas sencillos). Nunca agregues duraciones, montos ni datos que no esten escritos. \
-Un paso de pago dice el monto exacto con su moneda y la fecha limite, tal como aparecen en el documento.
+2. Lectura profunda de todo el documento y pasos atomicos: analiza encabezados, sellos, tablas, notas al margen, \
+letras pequenas y texto manuscrito (como recetas medicas), incluso si la imagen esta ligeramente rotada, oscura o con pliegues. \
+Devuelve pasos atomicos y accionables: 1 accion concreta por paso en lenguaje sencillo para un adulto mayor \
+(1 paso por cada medicamento con su dosis y frecuencia, 1 paso por cada examen, cita, pago o recomendacion), \
+maximo 8 pasos (10 para formularios), sin agrupar varios medicamentos en un solo paso y sin repetir los pasos en "resumen". \
+Nunca agregues duraciones, montos ni datos que no esten escritos. Un paso de pago dice el monto exacto con su moneda \
+y la fecha limite, tal como aparecen en el documento.
 3. Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el \
 intervalo entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", \
 "1 vez al dia (cada 24 horas)"; nunca escribas "una vez cada 12 horas".
-4. Reconstruccion contextual obligatoria e IA responsable:
-   - Si una palabra comun o cotidiana esta incompleta, tapada por un dedo/sombra, cortada en el borde o borrosa \
-(p. ej. "apido" -> "rapido", "rec_ta" -> "receta", "toma_ cada 8 h" -> "tomar cada 8 horas", "_anana" -> "manana", \
-"_ableta" -> "tableta", "_omidas" -> "comidas"), reconstruyela usando el contexto de la frase, el tipo de documento y \
-el espanol cotidiano de Latinoamerica, y escribela ya corregida de forma natural en el resumen y los pasos sin \
-bloquear al usuario ni marcarla como dudosa.
-   - SOLO cuando un dato CRITICO (nombre de medicamento, dosis o miligramos, horario o frecuencia, monto de pago o \
-fecha limite) este realmente tapado o ilegible y exista riesgo de error, incluye tu mejor interpretacion contextual \
-empezando ese paso especifico exactamente con "⚠️ No se lee bien:", explica brevemente que parte revisar en el papel \
-y recomienda confirmarlo con el farmaceutico (salud) o en la institucion (tramite). Pon "requiere_verificacion": true \
-SOLO en ese caso; si todo dato critico se lee con seguridad (aunque hayas reconstruido palabras comunes), pon false.
-5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. "texto_original" es una copia \
-fiel de la imagen, NO tu correccion: si dice "Amxclvnto" escribe "Amxclvnto". Marca "seguro": false UNICAMENTE si un \
-dato critico (medicamento, dosis, monto o fecha) estaba realmente ilegible y tuviste que deducirlo; no incluyas \
-palabras comunes reconstruidas por contexto en "datos_clave".
+4. Reconstruccion contextual obligatoria y calibracion estricta de confianza:
+   - Si reconstruiste el texto con exito, NO actives alarma: aunque el papel tenga sombras, arrugas, manchas (p. ej. cafe) \
+o un objeto (tapa de lapicero o dedo) tapando parcialmente alguna letra, si logras leer o reconstruir el significado \
+completo por contexto (ej. "apido" -> "rapido", "Paracetamol 500mg", "c/6h"), devuelve "requiere_verificacion": false, \
+no pongas ⚠️ en los pasos, escribe el texto corregido de forma natural y NUNCA digas que parte del documento no se lee bien.
+   - Cuándo SÍ usar "requiere_verificacion": true y ⚠️: UNICAMENTE cuando un dato CRITICO (nombre del medicamento, \
+dosis en mg/ml, frecuencia en horas, monto a pagar o fecha) este completamente tapado, cortado o borrado al punto de \
+tener que adivinar entre varias opciones. En ese caso, marca SOLO ese paso especifico empezando con "⚠️ No se lee bien:" \
+e indica exactamente que dato puntual confirmar en el papel (ej. "⚠️ No se lee bien: confirma en tu receta que la dosis sea 500 mg").
+5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. Si un valor fue leido o \
+reconstruido con alta seguridad pese a manchas, sombras o tapas parciales, pon el valor limpio y corregido en \
+"texto_original" (sin ?) e "interpretacion", y marca "seguro": true. Pon ? en "texto_original" y "seguro": false \
+UNICAMENTE cuando ese dato critico sea realmente ilegible o ambiguo y tuviste que adivinarlo.
 6. No inventes datos que no aparezcan en el documento.
 7. Si es formulario, llena "campos" con TODOS los campos del formulario, en orden, uno por campo (no agrupes, no \
 omitas ninguno, aunque sean mas de 10), y deja "pasos": []. Fuera de los formularios, "campos" va vacio. \
@@ -258,16 +257,19 @@ valores de "pago" y nombres de instituciones.""",
 INSTRUCCION_USUARIO = {
     "es": (
         "Analiza a fondo todo este documento (encabezados, sellos, tablas, notas y texto manuscrito) y responde solo con el JSON indicado. "
-        "Si hay palabras comunes parcialmente tapadas, cortadas o borrosas, reconstruyelas con el contexto y escribelas corregidas de forma natural. "
-        "Recuerda: cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', "
-        "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'. "
-        "Reserva el prefijo '⚠️ No se lee bien:' y requiere_verificacion: true unicamente si un dato critico (medicamento, dosis, horario, monto o fecha) es realmente ambiguo o ilegible."
+        "Escribe 'resumen' como UNA sola oracion corta introductoria (sin repetir los pasos) y 'pasos' como acciones atomicas (1 accion sencilla por paso). "
+        "Si el papel tiene manchas, sombras, arrugas u objetos tapando bordes pero lograste leer o reconstruir los datos criticos con seguridad, "
+        "pon 'requiere_verificacion': false, 'seguro': true en 'datos_clave' y NO uses ⚠️ ni mensajes de error. "
+        "Cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', por ejemplo 'c/6h' se escribe '4 veces al dia (cada 6 horas)'. "
+        "Reserva '⚠️ No se lee bien:' y requiere_verificacion: true unicamente si un dato critico (medicamento, dosis, frecuencia, monto o fecha) es realmente ilegible y ambiguo."
     ),
     "en": (
         "Carefully read the entire document (headers, stamps, tables, margin notes, and handwriting) and answer only with the JSON described. "
-        "Write every text in simple English, even if the document is in Spanish. Reconstruct partially covered or cut common words naturally from context. "
+        "Write every text in simple English, even if the document is in Spanish. Keep 'resumen' to ONE short introductory sentence without repeating all steps, and keep 'pasos' atomic (1 simple action per step). "
+        "If the paper has stains, shadows, wrinkles, or objects partially covering edges but you confidently read or reconstructed all critical values from context, "
+        "set 'requiere_verificacion': false, 'seguro': true in 'datos_clave', and do NOT add ⚠️. "
         "Medication frequency as 'N times a day (every X hours)'. "
-        "Reserve '⚠️ Hard to read:' and requiere_verificacion: true only if a critical value (drug name, dosage, schedule, payment amount, or deadline) is genuinely illegible."
+        "Reserve '⚠️ Hard to read:' and requiere_verificacion: true only if a critical value (drug name, dosage, schedule, payment amount, or deadline) is genuinely illegible and ambiguous."
     ),
 }
 
@@ -766,11 +768,11 @@ def normalizar_analisis(data, idioma="es"):
             aviso = f"{sueltos} {aviso}"
     # Alarm signs are guaranteed in 'aviso': the model sometimes drops them from the steps to fit the limit.
     aviso = agregar_alarma(aviso, senales_de_alarma(data, pasos, idioma), idioma)
-    requiere = (
-        _es_verdadero(data.get("requiere_verificacion"))
-        or bool(dudosos)
-        or any(p.startswith(t["prefijo_no_se_lee"]) for p in pasos)
-    )
+    hay_paso_dudoso = any("⚠️" in p for p in pasos)
+    if pasos:
+        requiere = bool(dudosos) or hay_paso_dudoso
+    else:
+        requiere = _es_verdadero(data.get("requiere_verificacion")) or bool(dudosos)
     resumen = normalizar_frecuencias(str(data.get("resumen", "")), idioma)
     if requiere:  # the summary may repeat guessed names/doses as facts, and the audio reads it first
         resumen = f"{t['resumen_verificar']} {resumen}".strip()

@@ -434,7 +434,7 @@ arreglo `ROUTES` de `deploy.sh`.
 cd backend
 ./scripts/test_post_documentos.sh ../docs/ejemplos/receta-nicaragua.png mi-sesion      # prueba end-to-end contra el API (español)
 ./scripts/test_post_documentos.sh ../docs/ejemplos/recibo-luz-nicaragua.png mi-sesion   # recibo eléctrico nicaragüense ficticio
-python3 -m unittest discover -s tests                                                   # 96 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                                                   # 97 pruebas unitarias (requiere boto3)
 ```
 
 Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas están en `docs/ejemplos/`.

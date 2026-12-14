@@ -1495,17 +1495,26 @@ html[data-theme="dark"] .step-card.is-active {
   color: var(--step-done-circle-fg);
 }
 
+.aviso-card {
+  background: var(--pill-bg);
+  border: 1px solid var(--surface-border);
+  border-left: 4px solid var(--pill-fg);
+  box-shadow: none;
+}
+
 .aviso-heading {
-  margin: 0 0 4px;
+  margin: 0 0 6px;
   font-family: "Outfit", sans-serif;
-  font-size: 0.92rem;
+  font-size: 0.94rem;
   font-weight: 700;
-  color: var(--text-muted);
+  color: var(--pill-fg);
 }
 
 .aviso-text {
   margin: 0;
-  font-size: 0.94rem;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  color: var(--text);
 }
 
 /* MOBILE BOTTOM NAV */

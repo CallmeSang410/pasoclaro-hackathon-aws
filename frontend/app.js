@@ -1020,7 +1020,7 @@
     const idx = state.focusIndex;
     const txtVal = pasos[idx];
     const isDone = doneSet.has(idx);
-    const isAlert = String(txtVal).trim().startsWith("⚠️");
+    const isAlert = String(txtVal).includes("⚠️");
 
     el.focusContainer.innerHTML = "";
     const card = document.createElement("div");
@@ -1145,8 +1145,10 @@
     el.btnAudioSpeed.setAttribute("aria-pressed", String(state.slowAudio));
     el.translateLabel.textContent = s.translate;
 
+    const hasWarningStep = pasos.some((step) => String(step).includes("⚠️"));
+    const showVerifyBanner = doc.requiere_verificacion === true && hasWarningStep;
     el.verifyBannerText.textContent = s.verifyBanner;
-    el.verifyBanner.classList.toggle("is-hidden", !doc.requiere_verificacion);
+    el.verifyBanner.classList.toggle("is-hidden", !showVerifyBanner);
 
     const isFocus = state.stepMode === "focus" && !isOtroEmpty && pasos.length > 0;
     el.tabList.classList.toggle("is-active", !isFocus);
@@ -1165,7 +1167,7 @@
     pasos.forEach((stepText, idx) => {
       const isDone = doneSet.has(idx);
       const isActive = !isDone && idx === firstPending;
-      const isAlert = String(stepText).trim().startsWith("⚠️");
+      const isAlert = String(stepText).includes("⚠️");
 
       const li = document.createElement("li");
       li.className = "step-card";
@@ -1498,7 +1500,7 @@
 
     let targetStepArea = null;
     pasos.forEach((stepText, idx) => {
-      const isAlert = String(stepText).trim().startsWith("⚠️");
+      const isAlert = String(stepText).includes("⚠️");
       const row = document.createElement("div");
       row.className = `edit-step-row${isAlert ? " is-alert" : ""}`;
 
