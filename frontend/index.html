@@ -120,6 +120,11 @@
         </p>
       </div>
 
+      <section id="reminders-section" class="reminders-section no-print is-hidden" aria-labelledby="reminders-heading">
+        <h2 id="reminders-heading" class="section-title">⏰ Mis recordatorios</h2>
+        <ul id="reminders-list-home" class="reminders-list"></ul>
+      </section>
+
       <section class="docs-section" aria-labelledby="docs-heading">
         <div class="docs-header">
           <h2 id="docs-heading" class="section-title">Mis documentos</h2>
@@ -580,6 +585,54 @@
           <button type="submit" id="edit-save-btn" class="btn btn-primary">Guardar cambios</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RECORDATORIO -->
+  <div id="reminder-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="reminder-modal-title">
+    <div class="modal-backdrop" data-close="reminder-modal"></div>
+    <div class="modal-sheet modal-wide">
+      <div class="modal-head">
+        <h3 id="reminder-modal-title" class="modal-title">⏰ Crear recordatorio</h3>
+        <button type="button" class="ctrl-pill" id="reminder-close-x" data-close="reminder-modal" aria-label="Cerrar recordatorio">✕</button>
+      </div>
+      <form id="reminder-form" class="edit-doc-form" novalidate>
+        <div class="form-field">
+          <label for="reminder-title-input" id="reminder-title-label" class="form-label">¿Qué quieres recordar?</label>
+          <input id="reminder-title-input" type="text" class="form-input" maxlength="200" required>
+        </div>
+        <div class="form-field">
+          <label for="reminder-date-input" id="reminder-date-label" class="form-label">Fecha y hora</label>
+          <input id="reminder-date-input" type="datetime-local" class="form-input" required>
+        </div>
+        <p id="reminder-hint" class="reminder-hint">Te avisaremos a esa hora mientras ClarIA esté abierta.</p>
+        <p id="reminder-error" class="reminder-error" role="alert"></p>
+        <div class="modal-actions-row">
+          <button type="button" id="reminder-cancel-btn" class="btn btn-outline" data-close="reminder-modal">Cancelar</button>
+          <button type="submit" id="reminder-save-btn" class="btn btn-primary">Guardar recordatorio</button>
+        </div>
+        <button type="button" id="reminder-ics-btn" class="btn btn-outline btn-full">📅 <span id="reminder-ics-label">Agregar a mi calendario</span></button>
+      </form>
+      <div id="reminder-saved-wrap" class="reminder-saved-wrap is-hidden">
+        <p id="reminder-saved-heading" class="form-label">Recordatorios guardados</p>
+        <ul id="reminders-list-modal" class="reminders-list"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AVISO DE RECORDATORIO (a la hora indicada) -->
+  <div id="reminder-alert-modal" class="modal is-hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="reminder-alert-title" aria-describedby="reminder-alert-text">
+    <div class="modal-backdrop" data-close="reminder-alert-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="reminder-alert-title" class="modal-title">⏰ Recordatorio</h3>
+        <button type="button" class="ctrl-pill" id="reminder-alert-close-x" data-close="reminder-alert-modal" aria-label="Cerrar aviso">✕</button>
+      </div>
+      <p id="reminder-alert-text" class="reminder-alert-text"></p>
+      <div class="modal-actions-row">
+        <button type="button" id="reminder-alert-ok" class="btn btn-outline" data-close="reminder-alert-modal">Entendido</button>
+        <button type="button" id="reminder-alert-open" class="btn btn-primary">Ver documento</button>
+      </div>
     </div>
   </div>
 

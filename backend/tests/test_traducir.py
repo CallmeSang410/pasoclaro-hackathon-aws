@@ -110,8 +110,9 @@ class TestTraducirDocumento(unittest.TestCase):
         body = json.loads(r["body"])
         self.assertFalse(body["reutilizado"])
         self.assertEqual(body["idioma"], "en")
-        self.assertEqual(body["explicacion_sencilla"], nova_json["explicacion_sencilla"])
-        self.assertEqual(body["pasos"][0], "Take Losartán 50 mg once a day (every 24 hours).")
+        # English output uses the English drug name even if Nova kept the Spanish one.
+        self.assertEqual(body["explicacion_sencilla"], "This prescription helps control blood pressure using Losartan 50 mg.")
+        self.assertEqual(body["pasos"][0], "Take Losartan 50 mg once a day (every 24 hours).")
         self.assertEqual(body["pasos"][1], "⚠️ Hard to read: the signature.")
         fake_bedrock.converse.assert_called_once()
         fake_table.update_item.assert_called_once()

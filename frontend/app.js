@@ -70,6 +70,28 @@
       translating: "Traduciendo...",
       calendar: "Recordatorio",
       calendarSaved: "Recordatorio descargado para tu calendario",
+      reminderModalTitle: "⏰ Crear recordatorio",
+      reminderCloseAria: "Cerrar recordatorio",
+      reminderTitleLabel: "¿Qué quieres recordar?",
+      reminderDateLabel: "Fecha y hora",
+      reminderHint: "Te avisaremos a esa hora mientras ClarIA esté abierta.",
+      reminderSave: "Guardar recordatorio",
+      reminderIcs: "Agregar a mi calendario",
+      reminderSavedHeading: "Recordatorios guardados",
+      reminderListHeading: "⏰ Mis recordatorios",
+      reminderNeedDate: "Elige la fecha y la hora.",
+      reminderPastDate: "Elige una fecha y hora que todavía no hayan pasado.",
+      reminderNeedTitle: "Escribe qué quieres recordar.",
+      reminderSavedToast: (when) => `Recordatorio guardado para el ${when}`,
+      reminderNoNotif: "Te avisaremos dentro de ClarIA (las notificaciones del navegador están desactivadas).",
+      reminderDelete: "Eliminar",
+      reminderDeleteAria: (title) => `Eliminar recordatorio: ${title}`,
+      reminderPast: "Ya pasó",
+      reminderAlertTitle: "⏰ Recordatorio",
+      reminderAlertCloseAria: "Cerrar aviso",
+      reminderAlertOk: "Entendido",
+      reminderAlertOpen: "Ver documento",
+      reminderAlertText: (title, when) => `${title} (${when})`,
       whatsapp: "WhatsApp",
       print: "Imprimir",
       newDoc: "Nuevo documento",
@@ -141,7 +163,7 @@
           target: "#result-actions-bar",
           fallback: "#btn-edit-doc",
           title: "6. Editar, Recordatorio y Compartir",
-          body: "Puedes cambiar el nombre de la receta, crear una alarma en tu calendario, enviarla por WhatsApp o imprimirla en letra grande.",
+          body: "Puedes cambiar el nombre de la receta, crear un recordatorio, enviarla por WhatsApp o imprimirla en letra grande.",
         },
       ],
       replayTour: "Volver a ver la guía",
@@ -337,6 +359,28 @@
       translating: "Translating...",
       calendar: "Reminder",
       calendarSaved: "Calendar reminder downloaded",
+      reminderModalTitle: "⏰ Create reminder",
+      reminderCloseAria: "Close reminder",
+      reminderTitleLabel: "What do you want to remember?",
+      reminderDateLabel: "Date and time",
+      reminderHint: "We will remind you at that time while ClarIA is open.",
+      reminderSave: "Save reminder",
+      reminderIcs: "Add to my calendar",
+      reminderSavedHeading: "Saved reminders",
+      reminderListHeading: "⏰ My reminders",
+      reminderNeedDate: "Choose the date and time.",
+      reminderPastDate: "Choose a date and time that has not passed yet.",
+      reminderNeedTitle: "Write what you want to remember.",
+      reminderSavedToast: (when) => `Reminder saved for ${when}`,
+      reminderNoNotif: "We will remind you inside ClarIA (browser notifications are turned off).",
+      reminderDelete: "Delete",
+      reminderDeleteAria: (title) => `Delete reminder: ${title}`,
+      reminderPast: "Already passed",
+      reminderAlertTitle: "⏰ Reminder",
+      reminderAlertCloseAria: "Close notice",
+      reminderAlertOk: "Got it",
+      reminderAlertOpen: "Open document",
+      reminderAlertText: (title, when) => `${title} (${when})`,
       whatsapp: "WhatsApp",
       print: "Print",
       newDoc: "New document",
@@ -408,7 +452,7 @@
           target: "#result-actions-bar",
           fallback: "#btn-edit-doc",
           title: "6. Edit, Reminder and Share",
-          body: "You can rename the document, add a calendar alarm, share on WhatsApp, or print in large text.",
+          body: "You can rename the document, create a reminder, share on WhatsApp, or print in large text.",
         },
       ],
       replayTour: "Replay welcome guide",
@@ -589,7 +633,8 @@
     activeDictateTarget: null,
     askBusy: false,
     askRequestId: 0,
-    askAnswer: null, // { pregunta, respuesta, idioma }
+    askAnswer: null, // { pregunta, respuesta, idioma, traducciones: { es|en: { pregunta, respuesta } } }
+    reminderAlertDocId: null,
     speakingNode: null,
     speechSessionId: 0,
     googleUser: loadStoredGoogleUser(),
@@ -697,6 +742,30 @@
     btnTranslate: document.getElementById("btn-translate"),
     translateLabel: document.getElementById("translate-label"),
     btnCalendar: document.getElementById("btn-calendar"),
+    remindersSection: document.getElementById("reminders-section"),
+    remindersHeading: document.getElementById("reminders-heading"),
+    remindersListHome: document.getElementById("reminders-list-home"),
+    remindersListModal: document.getElementById("reminders-list-modal"),
+    reminderModalTitle: document.getElementById("reminder-modal-title"),
+    reminderCloseX: document.getElementById("reminder-close-x"),
+    reminderForm: document.getElementById("reminder-form"),
+    reminderTitleLabel: document.getElementById("reminder-title-label"),
+    reminderTitleInput: document.getElementById("reminder-title-input"),
+    reminderDateLabel: document.getElementById("reminder-date-label"),
+    reminderDateInput: document.getElementById("reminder-date-input"),
+    reminderHint: document.getElementById("reminder-hint"),
+    reminderError: document.getElementById("reminder-error"),
+    reminderCancelBtn: document.getElementById("reminder-cancel-btn"),
+    reminderSaveBtn: document.getElementById("reminder-save-btn"),
+    reminderIcsBtn: document.getElementById("reminder-ics-btn"),
+    reminderIcsLabel: document.getElementById("reminder-ics-label"),
+    reminderSavedWrap: document.getElementById("reminder-saved-wrap"),
+    reminderSavedHeading: document.getElementById("reminder-saved-heading"),
+    reminderAlertTitle: document.getElementById("reminder-alert-title"),
+    reminderAlertCloseX: document.getElementById("reminder-alert-close-x"),
+    reminderAlertText: document.getElementById("reminder-alert-text"),
+    reminderAlertOk: document.getElementById("reminder-alert-ok"),
+    reminderAlertOpen: document.getElementById("reminder-alert-open"),
     calendarLabel: document.getElementById("calendar-label"),
     btnWhatsapp: document.getElementById("btn-whatsapp"),
     whatsappLabel: document.getElementById("whatsapp-label"),
@@ -1095,6 +1164,8 @@
     el.btnResTourSkip.textContent = s.resTourSkipBtn;
 
     applyAskTexts();
+    applyReminderTexts();
+    renderReminders();
     renderDocsList();
     if (state.currentDoc && state.activeView === "result") {
       renderResult();
@@ -1846,6 +1917,7 @@
       state.activeDocLang = targetLang;
       stopAudioAndSpeech();
       renderResult();
+      syncAskLanguage();
       return;
     }
 
@@ -1867,6 +1939,7 @@
       state.activeDocLang = targetLang;
       stopAudioAndSpeech();
       renderResult();
+      syncAskLanguage();
     } catch (err) {
       showToast(err.message, true);
       renderResult();
@@ -2520,8 +2593,43 @@
     el.askListenLabel.textContent = s.askListen;
     el.btnAskListen.setAttribute("aria-label", s.askListenAria);
     if (state.askAnswer) {
-      el.askAnswerQuestion.textContent = s.askYouAsked(state.askAnswer.pregunta);
+      renderAskAnswer();
     }
+  }
+
+  // The answer shown in the document's active language (falls back to the original while translating).
+  function askAnswerView() {
+    const a = state.askAnswer;
+    if (!a) return null;
+    const tr = a.traducciones[state.activeDocLang];
+    return tr ? { ...tr, idioma: state.activeDocLang } : { pregunta: a.pregunta, respuesta: a.respuesta, idioma: a.idioma };
+  }
+
+  function renderAskAnswer() {
+    const v = askAnswerView();
+    if (!v) return;
+    el.askAnswerQuestion.textContent = t().askYouAsked(v.pregunta);
+    el.askAnswerText.textContent = v.respuesta;
+    el.askAnswer.classList.remove("is-hidden");
+  }
+
+  // Called by the Traducir button: the question and answer follow the document into the other language.
+  async function syncAskLanguage() {
+    const a = state.askAnswer;
+    const target = state.activeDocLang;
+    if (!a || a.traducciones[target]) {
+      renderAskAnswer();
+      return;
+    }
+    stopAskAudio();
+    try {
+      const res = await requestApi("POST", "/traducir", { pasos: [a.pregunta, a.respuesta], idioma_destino: target });
+      const [pregunta, respuesta] = Array.isArray(res.pasos) ? res.pasos : [];
+      if (pregunta && respuesta) a.traducciones[target] = { pregunta, respuesta };
+    } catch (err) {
+      showToast(err.message || t().errors.generic, true);
+    }
+    if (state.askAnswer === a && state.activeDocLang === target) renderAskAnswer();
   }
 
   function setAskStatus(text, kind = "") {
@@ -2580,13 +2688,13 @@
       const res = await requestApi("POST", `/documentos/${encodeURIComponent(doc.doc_id)}/preguntar`, {
         session_id: state.sessionId,
         pregunta,
-        idioma: state.uiLang === "en" ? "en" : "es",
+        idioma: state.activeDocLang === "en" ? "en" : "es", // the language the document is shown in right now
       });
       if (reqId !== state.askRequestId) return;
-      state.askAnswer = { pregunta, respuesta: String(res.respuesta || ""), idioma: res.idioma || state.uiLang };
-      el.askAnswerQuestion.textContent = t().askYouAsked(pregunta);
-      el.askAnswerText.textContent = state.askAnswer.respuesta;
-      el.askAnswer.classList.remove("is-hidden");
+      const idioma = res.idioma === "en" ? "en" : "es";
+      const respuesta = String(res.respuesta || "");
+      state.askAnswer = { pregunta, respuesta, idioma, traducciones: { [idioma]: { pregunta, respuesta } } };
+      renderAskAnswer();
       el.askInput.value = "";
       setAskStatus("");
     } catch (err) {
@@ -2601,7 +2709,8 @@
   }
 
   async function listenAnswer() {
-    const answer = state.askAnswer;
+    const answer = askAnswerView();
+    const current = state.askAnswer;
     if (!answer || !answer.respuesta) return;
     if (!askAudio.paused && askAudio.src) {
       stopAskAudio();
@@ -2618,7 +2727,7 @@
         url = res.audio_url;
         state.audioCache[cacheKey] = url;
       }
-      if (state.askAnswer !== answer) return; // a new question or document arrived meanwhile
+      if (state.askAnswer !== current || askAnswerView()?.respuesta !== answer.respuesta) return; // changed meanwhile
       askAudio.src = url;
       askAudio.playbackRate = state.slowAudio ? 0.8 : 1.0;
       await askAudio.play();
@@ -2642,12 +2751,12 @@
     return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
   }
 
-  function downloadCalendarReminder() {
+  function downloadCalendarReminder(startDate = null, customTitle = "") {
     const doc = state.currentDoc;
     const view = getActiveDocView();
     if (!doc || !view) return;
     const s = t();
-    const title = view.tipo_documento || s.pageTitle;
+    const title = customTitle || view.tipo_documento || s.pageTitle;
     const explain = String(view.explicacion_sencilla || view.resumen || "").trim();
     const note = String(doc.nota_personal || "").trim();
     const pasos = Array.isArray(view.pasos) ? view.pasos : [];
@@ -2657,9 +2766,7 @@
       pasos.map((p, i) => `${i + 1}. ${p}`).join("\n"),
     ].filter(Boolean);
 
-    const start = new Date();
-    start.setDate(start.getDate() + 1);
-    start.setHours(9, 0, 0, 0);
+    const start = startDate instanceof Date && !Number.isNaN(startDate.getTime()) ? startDate : defaultReminderDate();
     const end = new Date(start.getTime() + 30 * 60000);
     const stamp = `${formatIcsLocal(new Date())}`;
 
@@ -2693,6 +2800,220 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(s.calendarSaved);
+  }
+
+  // REMINDERS: saved in this browser (localStorage), shown in a visible list, announced at the chosen time
+  // with an in-app notice and, if allowed, a browser notification (only while ClarIA is open).
+  const STORAGE_REMINDERS = "claria_recordatorios";
+  const REMINDER_CHECK_MS = 15000;
+
+  function loadReminders() {
+    try {
+      const list = JSON.parse(localStorage.getItem(STORAGE_REMINDERS) || "[]");
+      return Array.isArray(list) ? list.filter((r) => r && r.id && Number.isFinite(r.fecha)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveReminders(list) {
+    try {
+      localStorage.setItem(STORAGE_REMINDERS, JSON.stringify(list));
+    } catch {
+      // storage full or blocked: the reminder still works until the page is closed
+    }
+  }
+
+  function defaultReminderDate() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(9, 0, 0, 0);
+    return d;
+  }
+
+  function toDateTimeLocal(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatReminderDate(ms) {
+    return new Date(ms).toLocaleString(state.uiLang === "en" ? "en-US" : "es-419", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  function applyReminderTexts() {
+    const s = t();
+    el.reminderModalTitle.textContent = s.reminderModalTitle;
+    el.reminderCloseX.setAttribute("aria-label", s.reminderCloseAria);
+    el.reminderTitleLabel.textContent = s.reminderTitleLabel;
+    el.reminderDateLabel.textContent = s.reminderDateLabel;
+    el.reminderHint.textContent = s.reminderHint;
+    el.reminderCancelBtn.textContent = s.cancel;
+    el.reminderSaveBtn.textContent = s.reminderSave;
+    el.reminderIcsLabel.textContent = s.reminderIcs;
+    el.reminderSavedHeading.textContent = s.reminderSavedHeading;
+    el.remindersHeading.textContent = s.reminderListHeading;
+    el.reminderAlertTitle.textContent = s.reminderAlertTitle;
+    el.reminderAlertCloseX.setAttribute("aria-label", s.reminderAlertCloseAria);
+    el.reminderAlertOk.textContent = s.reminderAlertOk;
+    el.reminderAlertOpen.textContent = s.reminderAlertOpen;
+  }
+
+  function renderReminders() {
+    const s = t();
+    const list = loadReminders().sort((a, b) => a.fecha - b.fecha);
+    const now = Date.now();
+    [el.remindersListHome, el.remindersListModal].forEach((ul) => {
+      ul.innerHTML = "";
+      list.forEach((r) => {
+        const li = document.createElement("li");
+        li.className = `reminder-item${r.fecha <= now ? " is-past" : ""}`;
+        const info = document.createElement("div");
+        info.className = "reminder-info";
+        const title = document.createElement("p");
+        title.className = "reminder-title";
+        title.textContent = r.titulo;
+        const when = document.createElement("p");
+        when.className = "reminder-when";
+        when.textContent = r.fecha <= now ? `${formatReminderDate(r.fecha)} · ${s.reminderPast}` : formatReminderDate(r.fecha);
+        info.append(title, when);
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "reminder-del";
+        del.textContent = "🗑️";
+        del.setAttribute("aria-label", s.reminderDeleteAria(r.titulo));
+        del.title = s.reminderDelete;
+        del.addEventListener("click", () => {
+          saveReminders(loadReminders().filter((x) => x.id !== r.id));
+          renderReminders();
+        });
+        li.append(info, del);
+        ul.appendChild(li);
+      });
+    });
+    el.remindersSection.classList.toggle("is-hidden", list.length === 0);
+    el.reminderSavedWrap.classList.toggle("is-hidden", list.length === 0);
+  }
+
+  function openReminderModal() {
+    const view = getActiveDocView();
+    if (!state.currentDoc || !view) return;
+    const pending = (view.pasos || []).find((_, i) => !(state.currentDoc.pasos_completados || []).includes(i));
+    const base = view.tipo_documento || t().pageTitle;
+    el.reminderTitleInput.value = String(pending ? `${base}: ${pending}` : base).replace("⚠️", "").trim().slice(0, 200);
+    el.reminderDateInput.value = toDateTimeLocal(defaultReminderDate());
+    el.reminderDateInput.min = toDateTimeLocal(new Date());
+    el.reminderError.textContent = "";
+    renderReminders();
+    openModal("reminder-modal");
+    el.reminderTitleInput.focus();
+  }
+
+  function readReminderForm() {
+    const s = t();
+    const titulo = el.reminderTitleInput.value.replace(/\s+/g, " ").trim();
+    const raw = el.reminderDateInput.value;
+    const fecha = raw ? new Date(raw) : null;
+    if (!titulo) return { error: s.reminderNeedTitle, field: el.reminderTitleInput };
+    if (!fecha || Number.isNaN(fecha.getTime())) return { error: s.reminderNeedDate, field: el.reminderDateInput };
+    return { titulo, fecha };
+  }
+
+  async function handleSaveReminder(e) {
+    e.preventDefault();
+    const s = t();
+    const form = readReminderForm();
+    if (form.error) {
+      el.reminderError.textContent = form.error;
+      form.field.focus();
+      return;
+    }
+    if (form.fecha.getTime() <= Date.now()) {
+      el.reminderError.textContent = s.reminderPastDate;
+      el.reminderDateInput.focus();
+      return;
+    }
+    // Asked here, inside the click, because browsers only show the permission prompt after a user gesture.
+    let permiso = "Notification" in window ? Notification.permission : "denied";
+    if (permiso === "default") {
+      try {
+        permiso = await Notification.requestPermission();
+      } catch {
+        permiso = "denied";
+      }
+    }
+    const list = loadReminders();
+    list.push({
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      docId: state.currentDoc?.doc_id || null,
+      titulo: form.titulo,
+      fecha: form.fecha.getTime(),
+      avisado: false,
+    });
+    saveReminders(list);
+    renderReminders();
+    el.reminderError.textContent = "";
+    showToast(s.reminderSavedToast(formatReminderDate(form.fecha.getTime())));
+    if (permiso !== "granted") showToast(s.reminderNoNotif);
+  }
+
+  function handleReminderIcs() {
+    const form = readReminderForm();
+    if (form.error) {
+      el.reminderError.textContent = form.error;
+      form.field.focus();
+      return;
+    }
+    el.reminderError.textContent = "";
+    downloadCalendarReminder(form.fecha, form.titulo);
+  }
+
+  function showBrowserNotification(r) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    try {
+      const n = new Notification(`ClarIA: ${r.titulo}`, { body: formatReminderDate(r.fecha), tag: r.id });
+      n.onclick = () => window.focus();
+    } catch {
+      // Some mobile browsers only allow notifications from a service worker: the in-app notice still shows.
+    }
+  }
+
+  function checkReminders() {
+    const list = loadReminders();
+    const due = list.filter((r) => !r.avisado && r.fecha <= Date.now());
+    if (!due.length) return;
+    due.forEach((r) => {
+      r.avisado = true;
+      showBrowserNotification(r);
+    });
+    saveReminders(list);
+    renderReminders();
+    const s = t();
+    el.reminderAlertText.textContent = due.map((r) => s.reminderAlertText(r.titulo, formatReminderDate(r.fecha))).join(" · ");
+    const docId = due.find((r) => r.docId)?.docId || null;
+    state.reminderAlertDocId = docId && state.allDocs.some((d) => d.doc_id === docId) ? docId : null;
+    el.reminderAlertOpen.classList.toggle("is-hidden", !state.reminderAlertDocId);
+    openModal("reminder-alert-modal");
+  }
+
+  function openReminderDocument() {
+    const doc = state.allDocs.find((d) => d.doc_id === state.reminderAlertDocId);
+    closeModal("reminder-alert-modal");
+    if (doc) openDocumentResult(doc);
+  }
+
+  function initReminders() {
+    renderReminders();
+    checkReminders(); // reminders that came due while the app was closed are shown on open
+    setInterval(checkReminders, REMINDER_CHECK_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkReminders();
+    });
   }
 
   function activeTourSteps() {
@@ -3046,7 +3367,10 @@
     });
 
     el.btnTranslate.addEventListener("click", handleTranslate);
-    el.btnCalendar.addEventListener("click", downloadCalendarReminder);
+    el.btnCalendar.addEventListener("click", openReminderModal);
+    el.reminderForm.addEventListener("submit", handleSaveReminder);
+    el.reminderIcsBtn.addEventListener("click", handleReminderIcs);
+    el.reminderAlertOpen.addEventListener("click", openReminderDocument);
     el.btnPrint.addEventListener("click", () => window.print());
     el.btnEditDoc.addEventListener("click", () => openEditModal(null));
     el.editDocForm.addEventListener("submit", handleSaveEdit);
@@ -3236,6 +3560,7 @@
     window.addEventListener("load", initGoogleAuth, { once: true });
     bindEvents();
     const docs = await loadDocuments();
+    initReminders();
     maybeOpenFirstVisitTutorial(docs);
   }
 

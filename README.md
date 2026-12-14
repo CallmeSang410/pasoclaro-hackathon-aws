@@ -116,7 +116,7 @@ Notas:
 - **Escala automática:** Lambda crea más instancias cuando llegan más peticiones al mismo tiempo, y DynamoDB en modo bajo demanda ajusta su capacidad solo. API Gateway tiene un límite configurado de 5 solicitudes por segundo (ráfaga de 10) para proteger la cuenta; se puede subir si el uso crece.
 - **Menos llamadas repetidas:** los audios se guardan en S3 y las traducciones en DynamoDB, así que repetir una lectura o una traducción no vuelve a llamar a Polly ni a Bedrock.
 - **Reglas en código, no solo en el prompt:** `normalizar_analisis` corrige y completa lo que devuelve el modelo: reescribe las frecuencias como "N veces al día (cada X horas)", marca con "⚠️ No se lee bien:" los datos dudosos, arma los avisos fijos por categoría, agrega las señales de alarma y construye el paso de pago y los pasos de los formularios.
-- **Pruebas automáticas:** el backend tiene **122 pruebas unitarias** (`python3 -m unittest discover -s tests` en `backend/`), que no llaman a AWS.
+- **Pruebas automáticas:** el backend tiene **130 pruebas unitarias** (`python3 -m unittest discover -s tests` en `backend/`), que no llaman a AWS.
 - **Despliegue repetible:** `backend/scripts/deploy.sh` crea o actualiza el rol, la Lambda, el API, las rutas y los permisos.
 
 ---
@@ -463,7 +463,7 @@ DynamoDB (tipo, resumen, explicación sencilla, pasos, aviso y nota personal). L
 ```
 
 - `pregunta`: texto de 1 a 300 caracteres. `session_id` va en el body (o en la query). `idioma` es opcional
-  (`"es"` | `"en"`, por defecto el del documento); el frontend manda el idioma de la interfaz.
+  (`"es"` | `"en"`, por defecto el del documento); el frontend manda el idioma en que se está mostrando el documento (cambia con el botón Traducir).
 - Reglas aplicadas en código: máximo 3 oraciones. En preguntas de salud (documento de salud o pregunta sobre
   medicamentos, síntomas, etc.) la última oración es siempre el recordatorio fijo de consultar al médico o farmacéutico.
 - Si la respuesta no está en el documento (`"en_documento": false`), se devuelve un texto fijo, sin nada del modelo:

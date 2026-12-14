@@ -173,9 +173,24 @@ html[data-size="xlarge"] {
   box-sizing: border-box;
 }
 
+/* No horizontal scroll: the real fixes are minmax(0, 1fr) grids and breaking long words (emails, links) below;
+   this is only a fallback. "clip" does not create a scroll container, so the sticky header keeps working. */
+html {
+  overflow-x: hidden;
+}
+
+@supports (overflow-x: clip) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
 body {
   margin: 0;
+  max-width: 100%;
   min-height: 100vh;
+  overflow-wrap: anywhere;
   background: var(--bg);
   color: var(--text);
   font-family: "Nunito", system-ui, -apple-system, sans-serif;
@@ -237,6 +252,9 @@ h3,
 .site-header {
   position: sticky;
   top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
   z-index: 100;
   background: var(--header-bg);
   backdrop-filter: blur(10px);
@@ -385,7 +403,7 @@ h3,
 /* CAPTURE CARDS */
 .capture-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
@@ -602,11 +620,12 @@ h3,
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
 .doc-tile-item {
+  min-width: 0;
   display: flex;
   align-items: center;
   border-radius: 16px;
@@ -623,6 +642,7 @@ h3,
 
 .doc-tile-btn {
   flex: 1;
+  flex-wrap: wrap;
   min-width: 0;
   min-height: 82px;
   padding: var(--space-2);
@@ -667,6 +687,7 @@ h3,
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 160px; /* on narrow phones the progress pill drops below instead of being cut off */
 }
 
 .doc-tile-ico {
@@ -701,6 +722,7 @@ h3,
 }
 
 .doc-tile-pill {
+  white-space: nowrap;
   padding: 5px 12px;
   border-radius: 999px;
   font-size: max(16px, 0.9rem);
@@ -1315,7 +1337,7 @@ h3,
 /* Segmented Mode Switch */
 .segmented-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
   padding: 5px;
   border-radius: 14px;
@@ -1407,7 +1429,7 @@ html[data-theme="dark"] .focus-card {
 
 .focus-nav {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   margin-top: var(--space-2);
 }
@@ -1583,6 +1605,133 @@ html[data-theme="dark"] .step-card.is-active {
   color: var(--text);
 }
 
+/* Long words without spaces (emails, links, codes) in model or user text must wrap, never widen the page. */
+.step-text,
+.focus-text,
+.doc-title,
+.doc-summary,
+.simple-explain-text,
+.doc-note-text,
+.aviso-text,
+.alert-text,
+.doc-tile-sub,
+.ask-answer-text,
+.ask-answer-question,
+.reminder-title,
+.reminder-alert-text,
+.toast {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.doc-tile-title {
+  overflow-wrap: anywhere;
+}
+
+/* RECORDATORIOS */
+.reminders-section {
+  margin-bottom: var(--space-3);
+}
+
+.reminders-section .section-title {
+  margin-bottom: var(--space-2);
+}
+
+.reminders-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reminder-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-border);
+  border-left: 4px solid var(--primary);
+  background: var(--surface);
+}
+
+.reminder-item.is-past {
+  border-left-color: var(--outline-border);
+}
+
+.reminder-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.reminder-when {
+  margin: 2px 0 0;
+  font-size: max(16px, 0.9rem);
+  color: var(--text-muted);
+}
+
+.reminder-del {
+  flex-shrink: 0;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-border);
+  background: transparent;
+  color: var(--text);
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.reminder-del:hover {
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+  border-color: var(--danger-border);
+}
+
+.reminder-hint {
+  margin: 0;
+  font-size: max(16px, 0.9rem);
+  color: var(--text-muted);
+}
+
+.reminder-error {
+  margin: 0;
+  font-size: max(16px, 0.9rem);
+  font-weight: 700;
+  color: var(--danger-soft-fg);
+}
+
+.reminder-error:empty {
+  display: none;
+}
+
+.reminder-saved-wrap {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--surface-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reminder-alert-text {
+  margin: 0 0 var(--space-3);
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+
 /* PREGÚNTALE A CLARIA */
 .ask-card {
   display: flex;
@@ -1714,16 +1863,18 @@ html[data-theme="dark"] .step-card.is-active {
   bottom: 0;
   left: 0;
   right: 0;
+  width: 100%;
   z-index: 90;
   background: var(--surface);
   border-top: 1px solid var(--surface-border);
   padding: 8px 16px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
 .mob-nav-btn {
+  min-width: 0;
   min-height: 56px;
   border: 0;
   border-radius: 14px;
@@ -1912,7 +2063,7 @@ html[data-theme="dark"] .step-card.is-active {
 
 .webcam-confirm-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -2073,7 +2224,7 @@ html[data-theme="dark"] .step-card.is-active {
 
 .modal-actions-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   margin-top: var(--space-1);
 }
@@ -2442,7 +2593,7 @@ html[data-theme="dark"] .step-card.is-active {
 
 .tour-nav {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -2456,7 +2607,7 @@ html[data-theme="dark"] .step-card.is-active {
 }
 
 .dark-actions-row {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* MULTISENSORY SPEAKING PULSE */
@@ -2501,7 +2652,7 @@ html[data-theme="dark"] .step-card.is-active {
   }
 
   .docs-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-2);
   }
 
@@ -2522,7 +2673,7 @@ html[data-theme="dark"] .step-card.is-active {
   }
 
   .dark-actions-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .toast-region {
