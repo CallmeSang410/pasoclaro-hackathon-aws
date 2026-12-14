@@ -14,7 +14,7 @@ MODEL_ID=us.amazon.nova-lite-v1:0
 THROTTLE_RATE=5
 THROTTLE_BURST=10
 # Routes wired to the Lambda. Add the rest here as they get implemented.
-ROUTES=("POST /documentos" "GET /documentos" "GET /documentos/{id}" "PUT /documentos/{id}/progreso" "POST /audio" "POST /traducir")
+ROUTES=("POST /documentos" "GET /documentos" "GET /documentos/{id}" "PUT /documentos/{id}" "DELETE /documentos/{id}" "PUT /documentos/{id}/progreso" "POST /audio" "POST /traducir")
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$HERE/.build"
@@ -62,7 +62,7 @@ FN_ARN="arn:aws:lambda:$AWS_REGION:$ACCOUNT:function:$FN"
 
 echo "== 4. HTTP API"
 API_ID=$(aws apigatewayv2 get-apis --query "Items[?Name=='$API_NAME'].ApiId | [0]" --output text)
-CORS='AllowOrigins=*,AllowMethods=GET,POST,PUT,OPTIONS,AllowHeaders=*,MaxAge=300'
+CORS='AllowOrigins=*,AllowMethods=GET,POST,PUT,DELETE,OPTIONS,AllowHeaders=*,MaxAge=300'
 if [[ "$API_ID" == "None" || -z "$API_ID" ]]; then
   API_ID=$(aws apigatewayv2 create-api --name "$API_NAME" --protocol-type HTTP \
     --cors-configuration "$CORS" --query ApiId --output text)

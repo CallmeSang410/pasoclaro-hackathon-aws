@@ -60,6 +60,12 @@ html[data-theme="light"] {
 
   --outline-border: #CBD5E1;
   --focus: #E69F00;
+
+  --danger-bg: #C84B31;
+  --danger-fg: #FFFFFF;
+  --danger-border: #E8B4A2;
+  --danger-soft-bg: #FDF0EB;
+  --danger-soft-fg: #9E3420;
 }
 
 html[data-theme="dark"] {
@@ -123,6 +129,12 @@ html[data-theme="dark"] {
 
   --outline-border: #26364D;
   --focus: #F0B429;
+
+  --danger-bg: #D96B52;
+  --danger-fg: #0B1320;
+  --danger-border: #D96B52;
+  --danger-soft-bg: #2A1E1C;
+  --danger-soft-fg: #FCA5A5;
 }
 
 :root {
@@ -558,13 +570,29 @@ h3,
   gap: 12px;
 }
 
-.doc-tile-btn {
-  width: 100%;
-  min-height: 82px;
-  padding: var(--space-2);
+.doc-tile-item {
+  display: flex;
+  align-items: center;
   border-radius: 16px;
   border: 1px solid var(--surface-border);
   background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform var(--ease), border-color var(--ease);
+}
+
+.doc-tile-item:hover {
+  transform: translateY(-2px);
+  border-color: var(--progress-fill);
+}
+
+.doc-tile-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 82px;
+  padding: var(--space-2);
+  border-radius: 16px;
+  border: 0;
+  background: transparent;
   color: var(--text);
   font-family: inherit;
   text-align: left;
@@ -573,13 +601,29 @@ h3,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  box-shadow: var(--shadow);
-  transition: transform var(--ease), border-color var(--ease);
 }
 
-.doc-tile-btn:hover {
-  transform: translateY(-2px);
-  border-color: var(--progress-fill);
+.doc-tile-del {
+  flex-shrink: 0;
+  min-width: 48px;
+  min-height: 48px;
+  margin-right: 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--ease), color var(--ease), border-color var(--ease);
+}
+
+.doc-tile-del:hover {
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+  border-color: var(--danger-border);
 }
 
 .doc-tile-left {
@@ -1022,17 +1066,55 @@ h3,
   font-weight: 700;
 }
 
+.doc-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .doc-title {
-  margin: 0 0 8px;
+  margin: 0;
+  flex: 1;
+  min-width: 200px;
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.22;
+}
+
+.edit-title-btn {
+  flex-shrink: 0;
 }
 
 .doc-summary {
   margin: 0 0 var(--space-2);
   color: var(--text-muted);
   font-size: 0.98rem;
+}
+
+.doc-note-card {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--pill-bg);
+  border: 1px solid var(--surface-border);
+  margin-bottom: var(--space-2);
+}
+
+.doc-note-label {
+  margin: 0 0 4px;
+  font-family: "Outfit", sans-serif;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--pill-fg);
+}
+
+.doc-note-text {
+  margin: 0;
+  font-size: 0.94rem;
+  color: var(--text);
+  white-space: pre-wrap;
 }
 
 .doc-progress-wrap {
@@ -1116,6 +1198,24 @@ h3,
   background: var(--primary);
   border: 0;
   color: var(--primary-fg);
+}
+
+.btn-danger {
+  background: var(--danger-bg);
+  border: 0;
+  color: var(--danger-fg);
+}
+
+.btn-danger-outline {
+  background: var(--danger-soft-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-soft-fg);
+}
+
+.doc-danger-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-1);
 }
 
 .btn-full {
@@ -1343,6 +1443,26 @@ html[data-theme="dark"] .step-card.is-active {
   border: 1px solid var(--surface-border);
   background: var(--bg);
   color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.step-mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-edit-mini-btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--alert-border);
+  background: var(--surface);
+  color: var(--alert-fg);
   font-family: inherit;
   font-size: 0.78rem;
   font-weight: 700;
@@ -1679,6 +1799,97 @@ html[data-theme="dark"] .step-card.is-active {
   flex: 0 0 auto;
 }
 
+/* CRUD MODALS (EDIT & DELETE) */
+.edit-doc-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-label {
+  margin: 0;
+  font-family: "Outfit", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.form-input,
+.form-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.form-input {
+  min-height: 50px;
+}
+
+.edit-steps-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.edit-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface);
+}
+
+.edit-step-row.is-alert {
+  background: var(--alert-bg);
+  border-color: var(--alert-border);
+}
+
+.edit-step-num {
+  min-width: 28px;
+  padding-top: 10px;
+  font-family: "Outfit", sans-serif;
+  font-weight: 700;
+  color: var(--pill-fg);
+}
+
+.edit-step-row.is-alert .edit-step-num {
+  color: var(--alert-icon);
+}
+
+.modal-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: var(--space-1);
+}
+
+.modal-actions-row .btn {
+  min-height: 56px;
+}
+
+.delete-confirm-text {
+  margin: 0 0 var(--space-3);
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text);
+}
+
 /* DESKTOP >= 960px */
 @media (min-width: 960px) {
   .desktop-links {
@@ -1780,6 +1991,7 @@ html[data-theme="dark"] .step-card.is-active {
   }
 
   .doc-summary,
+  .doc-note-text,
   .step-text,
   .aviso-text,
   .alert-text {
@@ -1788,7 +2000,8 @@ html[data-theme="dark"] .step-card.is-active {
   }
 
   .step-check-btn,
-  .speak-mini-btn {
+  .speak-mini-btn,
+  .step-edit-mini-btn {
     display: none !important;
   }
 }

@@ -76,6 +76,32 @@
       avisoHeading: "Aviso importante",
       recentProgress: (d, t) => `${d} de ${t} pasos`,
       recentDone: "Completado",
+      editDoc: "Editar",
+      editDocAria: "Editar documento",
+      editStep: "✏️ Corregir",
+      editStepAria: (n) => `Corregir paso ${n}`,
+      personalNoteHeading: "📝 Nota personal",
+      editModalTitle: "Editar documento",
+      editCloseAria: "Cerrar edición",
+      editTitleLabel: "Título del documento",
+      editNoteLabel: "Nota personal (opcional)",
+      editNotePlaceholder: "Ej. Comprar en farmacia del centro",
+      editStepsLabel: "Pasos del documento",
+      editStepAriaInput: (n) => `Texto del paso ${n}`,
+      cancel: "Cancelar",
+      saveChanges: "Guardar cambios",
+      saving: "Guardando...",
+      changesSaved: "Cambios guardados",
+      titleRequired: "Escribe un título para el documento.",
+      stepEmpty: "Ningún paso puede quedar vacío.",
+      deleteDoc: "Eliminar documento",
+      deleteDocAria: (title) => `Eliminar ${title}`,
+      deleteModalTitle: "Eliminar documento",
+      deleteCloseAria: "Cerrar confirmación",
+      deleteConfirmMsg: (title) => `¿Seguro que quieres eliminar '${title}'? Esta acción no se puede deshacer.`,
+      deleteConfirmBtn: "Sí, eliminar",
+      deleting: "Eliminando...",
+      docDeleted: "Documento eliminado",
       webcamTitle: "Usar cámara",
       webcamSnap: "📸 Tomar foto",
       webcamRetake: "Repetir",
@@ -187,6 +213,32 @@
       avisoHeading: "Important notice",
       recentProgress: (d, t) => `${d} of ${t} steps`,
       recentDone: "Completed",
+      editDoc: "Edit",
+      editDocAria: "Edit document",
+      editStep: "✏️ Edit",
+      editStepAria: (n) => `Edit step ${n}`,
+      personalNoteHeading: "📝 Personal note",
+      editModalTitle: "Edit document",
+      editCloseAria: "Close edit",
+      editTitleLabel: "Document title",
+      editNoteLabel: "Personal note (optional)",
+      editNotePlaceholder: "E.g. Pick up at downtown pharmacy",
+      editStepsLabel: "Document steps",
+      editStepAriaInput: (n) => `Text for step ${n}`,
+      cancel: "Cancel",
+      saveChanges: "Save changes",
+      saving: "Saving...",
+      changesSaved: "Changes saved",
+      titleRequired: "Please enter a title for the document.",
+      stepEmpty: "No step can be left empty.",
+      deleteDoc: "Delete document",
+      deleteDocAria: (title) => `Delete ${title}`,
+      deleteModalTitle: "Delete document",
+      deleteCloseAria: "Close confirmation",
+      deleteConfirmMsg: (title) => `Are you sure you want to delete '${title}'? This action cannot be undone.`,
+      deleteConfirmBtn: "Yes, delete",
+      deleting: "Deleting...",
+      docDeleted: "Document deleted",
       webcamTitle: "Use camera",
       webcamSnap: "📸 Take photo",
       webcamRetake: "Retake",
@@ -258,6 +310,8 @@
     enhanced: false,
     webcamStream: null,
     webcamBlob: null,
+    pendingDeleteDoc: null,
+    editFocusStep: null,
   };
 
   const el = {
@@ -331,7 +385,12 @@
     btnViewPhotoMob: document.getElementById("btn-view-photo-mob"),
     viewPhotoLabel: document.getElementById("view-photo-label"),
     resultTitle: document.getElementById("result-title"),
+    btnEditDoc: document.getElementById("btn-edit-doc"),
+    editDocLabel: document.getElementById("edit-doc-label"),
     resultSummary: document.getElementById("result-summary"),
+    docNoteCard: document.getElementById("doc-note-card"),
+    docNoteLabel: document.getElementById("doc-note-label"),
+    docNoteText: document.getElementById("doc-note-text"),
     docProgressWrap: document.getElementById("doc-progress-wrap"),
     progressLabel: document.getElementById("progress-label"),
     progressPct: document.getElementById("progress-pct"),
@@ -362,6 +421,8 @@
     avisoCard: document.getElementById("aviso-card"),
     avisoHeading: document.getElementById("aviso-heading"),
     avisoText: document.getElementById("aviso-text"),
+    btnDeleteDoc: document.getElementById("btn-delete-doc"),
+    deleteDocLabel: document.getElementById("delete-doc-label"),
 
     mobNavHome: document.getElementById("mob-nav-home"),
     mobNavHelp: document.getElementById("mob-nav-help"),
@@ -404,6 +465,25 @@
     syncImportInput: document.getElementById("sync-import-input"),
     btnLoadSession: document.getElementById("btn-load-session"),
     settingsDoneBtn: document.getElementById("settings-done-btn"),
+
+    editModalTitle: document.getElementById("edit-modal-title"),
+    editCloseX: document.getElementById("edit-close-x"),
+    editDocForm: document.getElementById("edit-doc-form"),
+    editTitleLabel: document.getElementById("edit-title-label"),
+    editTitleInput: document.getElementById("edit-title-input"),
+    editNoteLabel: document.getElementById("edit-note-label"),
+    editNoteInput: document.getElementById("edit-note-input"),
+    editStepsGroup: document.getElementById("edit-steps-group"),
+    editStepsHeading: document.getElementById("edit-steps-heading"),
+    editStepsFields: document.getElementById("edit-steps-fields"),
+    editCancelBtn: document.getElementById("edit-cancel-btn"),
+    editSaveBtn: document.getElementById("edit-save-btn"),
+
+    deleteModalTitle: document.getElementById("delete-modal-title"),
+    deleteCloseX: document.getElementById("delete-close-x"),
+    deleteModalDesc: document.getElementById("delete-modal-desc"),
+    deleteCancelBtn: document.getElementById("delete-cancel-btn"),
+    deleteConfirmBtn: document.getElementById("delete-confirm-btn"),
   };
 
   function resolveSessionId() {
@@ -507,6 +587,10 @@
 
     el.backHomeLabel.textContent = s.backHome;
     el.viewPhotoLabel.textContent = s.viewPhoto;
+    el.editDocLabel.textContent = s.editDoc;
+    el.btnEditDoc.setAttribute("aria-label", s.editDocAria);
+    el.docNoteLabel.textContent = s.personalNoteHeading;
+    el.deleteDocLabel.textContent = s.deleteDoc;
     el.viewerHeading.textContent = s.viewerHeading;
     el.photoModalTitle.textContent = s.viewerHeading;
     el.enhanceDeskLabel.textContent = s.enhanceDesk;
@@ -558,6 +642,20 @@
     el.syncImportInput.placeholder = s.syncPlaceholder;
     el.btnLoadSession.textContent = s.syncLoad;
     el.settingsDoneBtn.textContent = s.settingsDone;
+
+    el.editModalTitle.textContent = s.editModalTitle;
+    el.editCloseX.setAttribute("aria-label", s.editCloseAria);
+    el.editTitleLabel.textContent = s.editTitleLabel;
+    el.editNoteLabel.textContent = s.editNoteLabel;
+    el.editNoteInput.placeholder = s.editNotePlaceholder;
+    el.editStepsHeading.textContent = s.editStepsLabel;
+    el.editCancelBtn.textContent = s.cancel;
+    el.editSaveBtn.textContent = s.saveChanges;
+
+    el.deleteModalTitle.textContent = s.deleteModalTitle;
+    el.deleteCloseX.setAttribute("aria-label", s.deleteCloseAria);
+    el.deleteCancelBtn.textContent = s.cancel;
+    el.deleteConfirmBtn.textContent = s.deleteConfirmBtn;
 
     renderDocsList();
     if (state.currentDoc && state.activeView === "result") {
@@ -902,11 +1000,12 @@
     };
   }
 
-  function buildWhatsAppHref(view) {
+  function buildWhatsAppHref(view, notaPersonal = "") {
     const pasos = Array.isArray(view.pasos) ? view.pasos : [];
     const lines = [
       `*ClarIA — ${view.tipo_documento || "Documento"}*`,
       view.resumen ? `\n${view.resumen}` : "",
+      notaPersonal ? `\n📝 ${notaPersonal}` : "",
       pasos.length ? "\n" + pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : "",
       view.aviso ? `\n_${view.aviso}_` : "",
     ];
@@ -942,8 +1041,21 @@
     speakBtn.textContent = s.speakStep;
     speakBtn.addEventListener("click", () => speakSingleStep(txtVal));
 
+    const topActions = document.createElement("div");
+    topActions.className = "step-mini-actions";
+    topActions.appendChild(speakBtn);
+    if (isAlert) {
+      const fixBtn = document.createElement("button");
+      fixBtn.type = "button";
+      fixBtn.className = "step-edit-mini-btn";
+      fixBtn.textContent = s.editStep;
+      fixBtn.setAttribute("aria-label", s.editStepAria(idx + 1));
+      fixBtn.addEventListener("click", () => openEditModal(idx));
+      topActions.appendChild(fixBtn);
+    }
+
     top.appendChild(num);
-    top.appendChild(speakBtn);
+    top.appendChild(topActions);
 
     const p = document.createElement("p");
     p.className = "focus-text";
@@ -1001,10 +1113,16 @@
     const doneSet = new Set(doc.pasos_completados || []);
     const isOtroEmpty = doc.categoria === "otro" && pasos.length === 0;
 
+    const docTitle = view.tipo_documento || s.categories.otro;
+    const personalNote = String(doc.nota_personal || "").trim();
     el.resultCategory.textContent = s.categories[doc.categoria] || s.categories.otro;
-    el.resultTitle.textContent = view.tipo_documento || s.categories.otro;
+    el.resultTitle.textContent = docTitle;
     el.resultSummary.textContent = view.resumen || "";
-    el.btnWhatsapp.href = buildWhatsAppHref(view);
+    el.docNoteLabel.textContent = s.personalNoteHeading;
+    el.docNoteText.textContent = personalNote;
+    el.docNoteCard.classList.toggle("is-hidden", !personalNote);
+    el.btnDeleteDoc.setAttribute("aria-label", s.deleteDocAria(docTitle));
+    el.btnWhatsapp.href = buildWhatsAppHref(view, personalNote);
 
     const total = pasos.length;
     const doneCount = [...doneSet].filter((i) => i >= 0 && i < total).length;
@@ -1077,12 +1195,27 @@
       p.textContent = stepText;
       body.appendChild(p);
 
+      const miniActions = document.createElement("div");
+      miniActions.className = "step-mini-actions no-print";
+
       const speakBtn = document.createElement("button");
       speakBtn.type = "button";
-      speakBtn.className = "speak-mini-btn no-print";
+      speakBtn.className = "speak-mini-btn";
       speakBtn.textContent = s.speakStep;
       speakBtn.addEventListener("click", () => speakSingleStep(stepText));
-      body.appendChild(speakBtn);
+      miniActions.appendChild(speakBtn);
+
+      if (isAlert) {
+        const fixBtn = document.createElement("button");
+        fixBtn.type = "button";
+        fixBtn.className = "step-edit-mini-btn";
+        fixBtn.textContent = s.editStep;
+        fixBtn.setAttribute("aria-label", s.editStepAria(idx + 1));
+        fixBtn.addEventListener("click", () => openEditModal(idx));
+        miniActions.appendChild(fixBtn);
+      }
+
+      body.appendChild(miniActions);
 
       main.appendChild(num);
       main.appendChild(body);
@@ -1249,7 +1382,7 @@
         return false;
       }
       if (q) {
-        const hay = `${doc.tipo_documento || ""} ${doc.resumen || ""}`.toLowerCase();
+        const hay = `${doc.tipo_documento || ""} ${doc.resumen || ""} ${doc.nota_personal || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1264,12 +1397,15 @@
     el.docsEmptyMsg.classList.add("is-hidden");
     filtered.forEach((doc) => {
       const li = document.createElement("li");
+      li.className = "doc-tile-item";
+
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "doc-tile-btn";
 
       const catText = s.categories[doc.categoria] || s.categories.otro;
       const [catIcon, ...catLabelParts] = catText.split(" ");
+      const displayTitle = doc.tipo_documento || catLabelParts.join(" ");
 
       const left = document.createElement("span");
       left.className = "doc-tile-left";
@@ -1284,7 +1420,7 @@
 
       const title = document.createElement("span");
       title.className = "doc-tile-title";
-      title.textContent = doc.tipo_documento || catLabelParts.join(" ");
+      title.textContent = displayTitle;
 
       const sub = document.createElement("span");
       sub.className = "doc-tile-sub";
@@ -1311,7 +1447,18 @@
       btn.appendChild(pill);
       btn.addEventListener("click", () => openDocumentResult(doc));
 
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "doc-tile-del";
+      delBtn.setAttribute("aria-label", s.deleteDocAria(displayTitle));
+      delBtn.textContent = "🗑️";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openDeleteModal(doc);
+      });
+
       li.appendChild(btn);
+      li.appendChild(delBtn);
       el.docsGrid.appendChild(li);
     });
   }
@@ -1336,6 +1483,166 @@
     el.syncLinkInput.value = `${window.location.origin}${window.location.pathname}?session=${encodeURIComponent(state.sessionId)}`;
   }
 
+  function openEditModal(focusStepIndex = null) {
+    const doc = state.currentDoc;
+    if (!doc) return;
+    const s = t();
+    state.editFocusStep = focusStepIndex;
+
+    el.editTitleInput.value = doc.tipo_documento || "";
+    el.editNoteInput.value = doc.nota_personal || "";
+    el.editStepsFields.innerHTML = "";
+
+    const pasos = Array.isArray(doc.pasos) ? doc.pasos : [];
+    el.editStepsGroup.classList.toggle("is-hidden", pasos.length === 0);
+
+    let targetStepArea = null;
+    pasos.forEach((stepText, idx) => {
+      const isAlert = String(stepText).trim().startsWith("⚠️");
+      const row = document.createElement("div");
+      row.className = `edit-step-row${isAlert ? " is-alert" : ""}`;
+
+      const num = document.createElement("span");
+      num.className = "edit-step-num";
+      num.textContent = isAlert ? "⚠️" : `${idx + 1}.`;
+
+      const area = document.createElement("textarea");
+      area.className = "form-textarea edit-step-input";
+      area.rows = 2;
+      area.maxLength = 1000;
+      area.value = stepText;
+      area.setAttribute("aria-label", s.editStepAriaInput(idx + 1));
+
+      if (focusStepIndex === idx) {
+        targetStepArea = area;
+      }
+
+      row.appendChild(num);
+      row.appendChild(area);
+      el.editStepsFields.appendChild(row);
+    });
+
+    openModal("edit-modal");
+    if (targetStepArea) {
+      targetStepArea.focus();
+      targetStepArea.select();
+    } else {
+      el.editTitleInput.focus();
+    }
+  }
+
+  async function handleSaveEdit(e) {
+    e.preventDefault();
+    const doc = state.currentDoc;
+    if (!doc) return;
+    const s = t();
+
+    const tipo = el.editTitleInput.value.trim();
+    if (!tipo) {
+      showToast(s.titleRequired, true);
+      el.editTitleInput.focus();
+      return;
+    }
+
+    const nota = el.editNoteInput.value.trim();
+    const stepInputs = Array.from(el.editStepsFields.querySelectorAll(".edit-step-input"));
+    const payload = {
+      session_id: state.sessionId,
+      tipo_documento: tipo,
+      nota_personal: nota,
+    };
+
+    if (stepInputs.length > 0) {
+      const nextPasos = stepInputs.map((area) => area.value.trim());
+      if (nextPasos.some((p) => !p)) {
+        showToast(s.stepEmpty, true);
+        return;
+      }
+      payload.pasos = nextPasos;
+    }
+
+    el.editSaveBtn.disabled = true;
+    el.editSaveBtn.textContent = s.saving;
+    try {
+      const updated = await requestApi(
+        "PUT",
+        `/documentos/${encodeURIComponent(doc.doc_id)}?session_id=${encodeURIComponent(state.sessionId)}`,
+        payload
+      );
+      state.currentDoc = updated;
+      state.activeDocLang = updated.idioma === "en" ? "en" : "es";
+      state.translations = {
+        [state.activeDocLang]: {
+          tipo_documento: updated.tipo_documento || "",
+          resumen: updated.resumen || "",
+          pasos: Array.isArray(updated.pasos) ? updated.pasos : [],
+          aviso: updated.aviso || "",
+        },
+      };
+      delete state.audioCache[`${updated.doc_id}:es`];
+      delete state.audioCache[`${updated.doc_id}:en`];
+      stopAudioAndSpeech();
+
+      const idxInList = state.allDocs.findIndex((d) => d.doc_id === updated.doc_id);
+      if (idxInList >= 0) {
+        state.allDocs[idxInList] = updated;
+      }
+      renderResult();
+      renderDocsList();
+      closeModal("edit-modal");
+      showToast(s.changesSaved);
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      el.editSaveBtn.disabled = false;
+      el.editSaveBtn.textContent = t().saveChanges;
+    }
+  }
+
+  function openDeleteModal(doc) {
+    if (!doc) return;
+    const s = t();
+    state.pendingDeleteDoc = doc;
+    const catText = s.categories[doc.categoria] || s.categories.otro;
+    const displayTitle = doc.tipo_documento || catText.split(" ").slice(1).join(" ") || s.pageTitle;
+    el.deleteModalDesc.textContent = s.deleteConfirmMsg(displayTitle);
+    openModal("delete-modal");
+    el.deleteCancelBtn.focus();
+  }
+
+  async function handleConfirmDelete() {
+    const doc = state.pendingDeleteDoc;
+    if (!doc) return;
+    const s = t();
+
+    el.deleteConfirmBtn.disabled = true;
+    el.deleteConfirmBtn.textContent = s.deleting;
+    try {
+      await requestApi(
+        "DELETE",
+        `/documentos/${encodeURIComponent(doc.doc_id)}?session_id=${encodeURIComponent(state.sessionId)}`
+      );
+      state.allDocs = state.allDocs.filter((d) => d.doc_id !== doc.doc_id);
+      delete state.audioCache[`${doc.doc_id}:es`];
+      delete state.audioCache[`${doc.doc_id}:en`];
+
+      const viewingDeleted = state.currentDoc && state.currentDoc.doc_id === doc.doc_id;
+      closeModal("delete-modal");
+      if (viewingDeleted) {
+        state.currentDoc = null;
+        stopAudioAndSpeech();
+        showView("home");
+      }
+      renderDocsList();
+      showToast(s.docDeleted);
+    } catch (err) {
+      showToast(err.message, true);
+    } finally {
+      el.deleteConfirmBtn.disabled = false;
+      el.deleteConfirmBtn.textContent = t().deleteConfirmBtn;
+    }
+  }
+
   function openModal(id) {
     const modal = document.getElementById(id);
     if (modal) modal.classList.remove("is-hidden");
@@ -1349,6 +1656,10 @@
     if (id === "webcam-modal") {
       stopWebcam();
       state.webcamBlob = null;
+    } else if (id === "delete-modal") {
+      state.pendingDeleteDoc = null;
+    } else if (id === "edit-modal") {
+      state.editFocusStep = null;
     }
   }
 
@@ -1534,6 +1845,10 @@
 
     el.btnTranslate.addEventListener("click", handleTranslate);
     el.btnPrint.addEventListener("click", () => window.print());
+    el.btnEditDoc.addEventListener("click", () => openEditModal(null));
+    el.editDocForm.addEventListener("submit", handleSaveEdit);
+    el.btnDeleteDoc.addEventListener("click", () => openDeleteModal(state.currentDoc));
+    el.deleteConfirmBtn.addEventListener("click", handleConfirmDelete);
 
     document.querySelectorAll("[data-close]").forEach((node) => {
       node.addEventListener("click", () => closeModal(node.dataset.close));
@@ -1575,7 +1890,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        ["webcam-modal", "photo-modal", "help-modal", "settings-modal"].forEach(closeModal);
+        ["webcam-modal", "photo-modal", "help-modal", "settings-modal", "edit-modal", "delete-modal"].forEach(closeModal);
       } else if (state.activeView === "result" && state.stepMode === "focus") {
         const pasos = getActiveDocView()?.pasos || [];
         if (e.key === "ArrowLeft" && state.focusIndex > 0) {

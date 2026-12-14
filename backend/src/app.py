@@ -1,12 +1,14 @@
 """ClarIA API - Lambda handler for API Gateway HTTP API (payload v2.0).
 
 Implemented routes:
-    POST /documentos                         -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
-    GET  /documentos?session_id=...          -> all documents of a session (DynamoDB Query)
-    GET  /documentos/{id}?session_id=...     -> one document + presigned image URL
-    PUT  /documentos/{id}/progreso?session_id=...  -> mark completed steps (UpdateItem)
-    POST /audio                              -> Polly (standard: Lupe "es", Joanna "en") mp3 of a document or text
-    POST /traducir                           -> Bedrock Nova Lite translation ("es" | "en") with DynamoDB cache
+    POST   /documentos                             -> photo (base64) -> S3 -> Bedrock Nova Lite -> DynamoDB
+    GET    /documentos?session_id=...              -> all documents of a session (DynamoDB Query)
+    GET    /documentos/{id}?session_id=...         -> one document + presigned image URL
+    PUT    /documentos/{id}                        -> edit title, personal note and/or steps
+    DELETE /documentos/{id}                        -> delete document from DynamoDB and its image/audio in S3
+    PUT    /documentos/{id}/progreso?session_id=...  -> mark completed steps (UpdateItem)
+    POST   /audio                                  -> Polly (standard: Lupe "es", Joanna "en") mp3 of a document or text
+    POST   /traducir                               -> Bedrock Nova Lite translation ("es" | "en") with DynamoDB cache
 
 POST /documentos, POST /audio and POST /traducir accept "idioma" / "idioma_destino": "es" | "en".
 """
@@ -901,6 +903,165 @@ def actualizar_progreso(event):
     return _response(200, updated)
 
 
+def _session_id_from_event(event, body=None):
+    """Read session_id from query string first, then JSON body."""
+    query_val = ((event.get("queryStringParameters") or {}).get("session_id") or "").strip()
+    body_val = ""
+    if not query_val and isinstance(body, dict) and body.get("session_id") is not None:
+        body_val = str(body.get("session_id")).strip()
+    session_id = query_val or body_val
+    if not session_id:
+        raise BadRequest("Falta 'session_id'")
+    if len(session_id) > 128:
+        raise BadRequest("'session_id' demasiado largo (max 128)")
+    return session_id
+
+
+def _borrar_s3_seguro(keys):
+    """Delete each non-empty S3 key without failing the request if an object is missing or unremovable."""
+    for key in keys:
+        if not key:
+            continue
+        try:
+            s3.delete_object(Bucket=BUCKET, Key=key)
+        except Exception as exc:  # best-effort cleanup: DynamoDB record is the source of truth
+            print(f"Aviso limpiando objeto S3 '{key}': {exc}")
+
+
+def actualizar_documento(event):
+    """Update editable fields (tipo_documento, nota_personal, pasos) on an existing document."""
+    body = _parse_body(event)
+    session_id = _session_id_from_event(event, body)
+    doc_id = ((event.get("pathParameters") or {}).get("id") or "").strip()
+    if not doc_id:
+        raise BadRequest("Falta el identificador del documento")
+
+    editable_keys = ("tipo_documento", "nota_personal", "pasos")
+    if not any(k in body for k in editable_keys):
+        raise BadRequest("Envia al menos un campo editable: 'tipo_documento', 'nota_personal' o 'pasos'")
+
+    updates = []
+    values = {":t": datetime.now(timezone.utc).isoformat()}
+
+    if "tipo_documento" in body:
+        titulo = body["tipo_documento"]
+        if not isinstance(titulo, str):
+            raise BadRequest("'tipo_documento' debe ser un texto")
+        titulo = titulo.strip()
+        if not titulo or len(titulo) > 200:
+            raise BadRequest("'tipo_documento' debe tener entre 1 y 200 caracteres")
+        updates.append("tipo_documento = :td")
+        values[":td"] = titulo
+
+    if "nota_personal" in body:
+        nota = body["nota_personal"]
+        if nota is None:
+            nota = ""
+        elif not isinstance(nota, str):
+            raise BadRequest("'nota_personal' debe ser un texto")
+        nota = nota.strip()
+        if len(nota) > 1000:
+            raise BadRequest("'nota_personal' demasiado larga (max 1000 caracteres)")
+        updates.append("nota_personal = :np")
+        values[":np"] = nota
+
+    new_pasos = None
+    if "pasos" in body:
+        pasos_raw = body["pasos"]
+        if not isinstance(pasos_raw, list) or len(pasos_raw) > 20:
+            raise BadRequest("'pasos' debe ser una lista de maximo 20 pasos")
+        new_pasos = []
+        for step in pasos_raw:
+            if not isinstance(step, str):
+                raise BadRequest("Cada paso debe ser un texto")
+            clean_step = step.strip()
+            if not clean_step or len(clean_step) > 1000:
+                raise BadRequest("Cada paso debe tener entre 1 y 1000 caracteres")
+            new_pasos.append(clean_step)
+
+    key = {"session_id": session_id, "doc_id": doc_id}
+    existing = table.get_item(Key=key).get("Item")
+    if existing is None:
+        return _response(404, {"error": "Documento no encontrado"})
+
+    if new_pasos is not None:
+        completados = sorted(
+            {
+                int(i)
+                for i in (existing.get("pasos_completados") or [])
+                if not isinstance(i, bool) and isinstance(i, (int, Decimal)) and 0 <= int(i) < len(new_pasos)
+            }
+        )
+        requiere = any(p.startswith("⚠️") for p in new_pasos)
+        updates.extend(
+            [
+                "pasos = :p",
+                "pasos_completados = :pc",
+                "requiere_verificacion = :rv",
+            ]
+        )
+        values[":p"] = new_pasos
+        values[":pc"] = completados
+        values[":rv"] = requiere
+
+    if "tipo_documento" in body or new_pasos is not None:
+        updates.append("traducciones = :tr")
+        values[":tr"] = {}
+
+    updates.append("actualizado_en = :t")
+
+    try:
+        updated = table.update_item(
+            Key=key,
+            UpdateExpression="SET " + ", ".join(updates),
+            ConditionExpression="attribute_exists(doc_id)",
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW",
+        )["Attributes"]
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return _response(404, {"error": "Documento no encontrado"})
+
+    if new_pasos is not None:
+        _borrar_s3_seguro(
+            [
+                f"audio/{session_id}/{doc_id}.mp3",
+                f"audio/{session_id}/{doc_id}_es.mp3",
+                f"audio/{session_id}/{doc_id}_en.mp3",
+            ]
+        )
+
+    return _response(200, compat_documento(updated))
+
+
+def eliminar_documento(event):
+    """Delete a document from DynamoDB and clean up its image and audio files in S3."""
+    body = _parse_body(event) if event.get("body") else {}
+    session_id = _session_id_from_event(event, body)
+    doc_id = ((event.get("pathParameters") or {}).get("id") or "").strip()
+    if not doc_id:
+        raise BadRequest("Falta el identificador del documento")
+
+    key = {"session_id": session_id, "doc_id": doc_id}
+    existing = table.get_item(Key=key).get("Item")
+    if existing is None:
+        return _response(404, {"error": "Documento no encontrado"})
+
+    try:
+        table.delete_item(Key=key, ConditionExpression="attribute_exists(doc_id)")
+    except table.meta.client.exceptions.ConditionalCheckFailedException:
+        return _response(404, {"error": "Documento no encontrado"})
+
+    _borrar_s3_seguro(
+        [
+            existing.get("s3_key"),
+            f"audio/{session_id}/{doc_id}.mp3",
+            f"audio/{session_id}/{doc_id}_es.mp3",
+            f"audio/{session_id}/{doc_id}_en.mp3",
+        ]
+    )
+    return _response(200, {"eliminado": True, "doc_id": doc_id})
+
+
 _EMOJI_RE = re.compile(
     "[\U0001f000-\U0001faff\U00002600-\U000027bf\U00002b00-\U00002bff"
     "\U0000fe00-\U0000fe0f\U0000200d\U000020e3\U000e0000-\U000e007f]"
@@ -1113,6 +1274,8 @@ ROUTES = {
     "POST /documentos": crear_documento,
     "GET /documentos": listar_documentos,
     "GET /documentos/{id}": obtener_documento,
+    "PUT /documentos/{id}": actualizar_documento,
+    "DELETE /documentos/{id}": eliminar_documento,
     "PUT /documentos/{id}/progreso": actualizar_progreso,
     "POST /audio": generar_audio,
     "POST /traducir": traducir_documento,

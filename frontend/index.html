@@ -221,8 +221,18 @@
               </button>
             </div>
 
-            <h1 id="result-title" class="doc-title">Documento</h1>
+            <div class="doc-title-row">
+              <h1 id="result-title" class="doc-title">Documento</h1>
+              <button type="button" id="btn-edit-doc" class="ghost-pill edit-title-btn no-print" aria-label="Editar documento">
+                ✏️ <span id="edit-doc-label">Editar</span>
+              </button>
+            </div>
             <p id="result-summary" class="doc-summary"></p>
+
+            <div id="doc-note-card" class="doc-note-card is-hidden">
+              <p id="doc-note-label" class="doc-note-label">📝 Nota personal</p>
+              <p id="doc-note-text" class="doc-note-text"></p>
+            </div>
 
             <div id="doc-progress-wrap" class="doc-progress-wrap no-print">
               <div class="progress-meta">
@@ -294,6 +304,12 @@
             <p id="aviso-heading" class="aviso-heading">Aviso importante</p>
             <p id="aviso-text" class="aviso-text"></p>
           </aside>
+
+          <div class="doc-danger-row no-print">
+            <button type="button" id="btn-delete-doc" class="btn btn-danger-outline" aria-label="Eliminar documento">
+              🗑️ <span id="delete-doc-label">Eliminar documento</span>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -431,6 +447,51 @@
       </div>
 
       <button type="button" class="btn btn-primary btn-full" data-close="settings-modal" id="settings-done-btn">Listo</button>
+    </div>
+  </div>
+
+  <!-- MODAL: EDITAR DOCUMENTO -->
+  <div id="edit-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-backdrop" data-close="edit-modal"></div>
+    <div class="modal-sheet modal-wide">
+      <div class="modal-head">
+        <h3 id="edit-modal-title" class="modal-title">Editar documento</h3>
+        <button type="button" class="ctrl-pill" id="edit-close-x" data-close="edit-modal" aria-label="Cerrar edición">✕</button>
+      </div>
+      <form id="edit-doc-form" class="edit-doc-form" novalidate>
+        <div class="form-field">
+          <label for="edit-title-input" id="edit-title-label" class="form-label">Título del documento</label>
+          <input id="edit-title-input" type="text" class="form-input" maxlength="200" required>
+        </div>
+        <div class="form-field">
+          <label for="edit-note-input" id="edit-note-label" class="form-label">Nota personal (opcional)</label>
+          <textarea id="edit-note-input" class="form-textarea" rows="2" maxlength="1000" placeholder="Ej. Comprar en farmacia del centro"></textarea>
+        </div>
+        <div id="edit-steps-group" class="form-field">
+          <p id="edit-steps-heading" class="form-label">Pasos del documento</p>
+          <div id="edit-steps-fields" class="edit-steps-fields"></div>
+        </div>
+        <div class="modal-actions-row">
+          <button type="button" id="edit-cancel-btn" class="btn btn-outline" data-close="edit-modal">Cancelar</button>
+          <button type="submit" id="edit-save-btn" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAR ELIMINACIÓN -->
+  <div id="delete-modal" class="modal is-hidden no-print" role="alertdialog" aria-modal="true" aria-labelledby="delete-modal-title" aria-describedby="delete-modal-desc">
+    <div class="modal-backdrop" data-close="delete-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="delete-modal-title" class="modal-title">Eliminar documento</h3>
+        <button type="button" class="ctrl-pill" id="delete-close-x" data-close="delete-modal" aria-label="Cerrar confirmación">✕</button>
+      </div>
+      <p id="delete-modal-desc" class="delete-confirm-text"></p>
+      <div class="modal-actions-row">
+        <button type="button" id="delete-cancel-btn" class="btn btn-outline" data-close="delete-modal">Cancelar</button>
+        <button type="button" id="delete-confirm-btn" class="btn btn-danger">Sí, eliminar</button>
+      </div>
     </div>
   </div>
 

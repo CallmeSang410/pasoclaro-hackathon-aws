@@ -27,7 +27,7 @@ Todo vive en `us-east-2` (cuenta `018702068663`).
 |---|---|
 | API | API Gateway HTTP API `pasoclaro-api` (CORS abierto `AllowOrigins=*`, `AllowHeaders=*`, throttling 5 req/s, ráfaga 10) |
 | Lógica | Lambda Python 3.13 `pasoclaro-api` (`backend/src/app.py`), timeout 60 s, 512 MB (integración API 29 s) |
-| Rol IAM | `pasoclaro-api-role` con permisos para S3, DynamoDB, Bedrock (Nova Lite), Polly, Textract, Translate y CloudWatch Logs |
+| Rol IAM | `pasoclaro-api-role` con permisos para S3 (`PutObject`, `GetObject`, `DeleteObject`), DynamoDB (`PutItem`, `GetItem`, `Query`, `UpdateItem`, `DeleteItem`), Bedrock (Nova Lite), Polly, Textract, Translate y CloudWatch Logs |
 | Fotos | S3 privado `pasoclaro-owen-018702068663`, clave `documentos/{session_id}/{doc_id}.{ext}` |
 | Datos | DynamoDB `PasoClaro` (PK `session_id`, SK `doc_id`, `PAY_PER_REQUEST`) |
 | IA | Bedrock `us.amazon.nova-lite-v1:0` (Converse con imagen y traducción bajo demanda en `POST /traducir`) |
@@ -81,7 +81,7 @@ Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven 
 ## Contrato API para el Frontend
 
 - **URL base de producción (`us-east-2`):** `https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com`
-- **CORS configurado:** `AllowOrigins: *`, `AllowMethods: GET, POST, PUT, OPTIONS`, `AllowHeaders: *`, `MaxAge: 300 s` (acepta peticiones desde `http://localhost:*` y desde cualquier dominio de **AWS Amplify**).
+- **CORS configurado:** `AllowOrigins: *`, `AllowMethods: GET, POST, PUT, DELETE, OPTIONS`, `AllowHeaders: *`, `MaxAge: 300 s` (acepta peticiones desde `http://localhost:*` y desde cualquier dominio de **AWS Amplify**).
 - **Throttling y tiempos:** máximo `5 req/s` (ráfaga `10`); límite de API Gateway `29 s` por petición (`POST /documentos` responde en ~3–6 s).
 - **Identificador de sesión (`session_id`):** sin login; el frontend genera un UUID aleatorio una sola vez, lo guarda en `localStorage` y lo envía en las peticiones (`1` a `128` caracteres).
 - **Errores comunes (todas las rutas):** `400` con `{"error": "..."}` por datos inválidos o faltantes, `404` cuando el documento no existe, `429` si se excede el throttling, `500` error interno.
@@ -91,6 +91,8 @@ Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven 
 | `POST /documentos` | Sube foto base64 (~1 MB), analiza y guarda pasos | Body JSON: `imagen_base64` (`session_id`, `idioma` opcionales) |
 | `GET /documentos` | Lista historial del usuario (más reciente primero) | Query: `session_id` |
 | `GET /documentos/{id}` | Obtiene un documento + `imagen_url` prefirmada (15 min) | Path: `id`, Query: `session_id` |
+| `PUT /documentos/{id}` | Edita título, nota personal y/o pasos de un documento | Path: `id`, `session_id`, Body: `{tipo_documento?, nota_personal?, pasos?}` |
+| `DELETE /documentos/{id}` | Elimina el documento en DynamoDB y su imagen/audio en S3 | Path: `id`, `session_id` (query o body) |
 | `PUT /documentos/{id}/progreso` | Marca pasos completados (índices base 0) | Path: `id`, Query: `session_id`, Body: `pasos_completados` |
 | `POST /audio` | Genera o reutiliza MP3 de Polly (URL prefirmada 1 h) | Body: `{session_id, doc_id, idioma?}` o `{texto, idioma?}` |
 | `POST /traducir` | Traduce documento guardado (caché DynamoDB) o texto/pasos | Body: `{session_id, doc_id, idioma_destino}` o `{pasos/resumen/texto, idioma_destino}` |
@@ -256,6 +258,45 @@ curl "$API/documentos/10959511-dbfb-4698-b798-1cea0e0fdc26?session_id=sesion-pru
 Response `200`: el documento más `imagen_url`, una URL prefirmada de S3 válida 15 minutos para mostrar la foto
 (el bucket es privado). `404` si no existe; `400` si falta `session_id`.
 
+### `PUT /documentos/{id}`
+
+Actualiza campos editables opcionales de un documento existente (`tipo_documento`, `nota_personal`, `pasos`), validando que el registro pertenezca al `session_id`. Si cambian los `pasos`, depura índices de `pasos_completados` fuera de rango, recalcula `requiere_verificacion` según la presencia de `⚠️`, limpia caché de traducciones (`traducciones`) y elimina audios previos en S3.
+
+Request (`session_id` en query `?session_id=...` o en el body):
+
+```json
+{
+  "session_id": "sesion-prueba",
+  "tipo_documento": "Receta de la presión",
+  "nota_personal": "Comprar en farmacia del centro",
+  "pasos": [
+    "Toma 1 tableta de Losartán 50 mg al día.",
+    "Control médico en 1 mes."
+  ]
+}
+```
+
+Response `200`: devuelve el objeto completo del documento actualizado en DynamoDB (`tipo_documento`, `nota_personal`, `pasos`, `pasos_completados`, `requiere_verificacion`, `actualizado_en`, etc.). Errores: `400` si falta `session_id` o algún campo válido; `404` si no existe en la sesión.
+
+### `DELETE /documentos/{id}`
+
+Elimina el registro del documento en DynamoDB (validando pertenencia a `session_id` vía query `?session_id=...` o body JSON) y borra de forma segura su imagen (`s3_key`) y archivos MP3 asociados en S3.
+
+```bash
+curl -X DELETE "$API/documentos/10959511-dbfb-4698-b798-1cea0e0fdc26?session_id=sesion-prueba"
+```
+
+Response `200`:
+
+```json
+{
+  "eliminado": true,
+  "doc_id": "10959511-dbfb-4698-b798-1cea0e0fdc26"
+}
+```
+
+Errores: `400` si falta `session_id`; `404` si el documento no existe.
+
 ### `PUT /documentos/{id}/progreso?session_id=...`
 
 Guarda qué pasos marcó el usuario como hechos. Los índices empiezan en 0; se ordenan y se quitan los repetidos.
@@ -393,7 +434,7 @@ arreglo `ROUTES` de `deploy.sh`.
 cd backend
 ./scripts/test_post_documentos.sh ../docs/ejemplos/receta-nicaragua.png mi-sesion      # prueba end-to-end contra el API (español)
 ./scripts/test_post_documentos.sh ../docs/ejemplos/recibo-luz-nicaragua.png mi-sesion   # recibo eléctrico nicaragüense ficticio
-python3 -m unittest discover -s tests                                                   # 91 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                                                   # 96 pruebas unitarias (requiere boto3)
 ```
 
 Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas están en `docs/ejemplos/`.
@@ -407,7 +448,7 @@ Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilac
 
 - **Identidad, tema y tipografía:** marca **ClarIA** con logo SVG inline (`Outfit` + `Nunito`), **Modo Claro** (`#F7F3EC`) y **Modo Oscuro** (`#0B1320`) mediante `data-theme`, escalado tipográfico `A+` en 3 niveles (`18 px`, `21 px` y `24 px`) y selector **Español (`es`) / English (`en`)** que arranca siempre en `es` si no hay preferencia previa en `localStorage`.
 - **Captura inteligente y compresión:** cámara directa en celular, modal de **Webcam** en computadora (`getUserMedia`), galería/archivo, **Drag & Drop** y pegado con `Ctrl + V`; redimensiona la imagen en `<canvas>` a máximo `1800 px` de lado en JPEG (calidad `0.88`, límite `4 MB`) y envía el base64 puro a `POST /documentos`.
-- **Escaneo Inteligente y Resultado:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), alertas `⚠️`, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
+- **Escaneo Inteligente, Resultado y CRUD:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), modal de edición accesible (`PUT /documentos/{id}`) para título, nota personal y pasos (con acceso directo **✏️ Corregir** en pasos `⚠️`), eliminación segura con modal de confirmación (`DELETE /documentos/{id}`) desde **Mis documentos** y **Resultado**, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
 
 ### Correr localmente
 

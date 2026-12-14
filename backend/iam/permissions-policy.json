@@ -10,7 +10,7 @@
     {
       "Sid": "S3Documentos",
       "Effect": "Allow",
-      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
       "Resource": "arn:aws:s3:::pasoclaro-owen-018702068663/*"
     },
     {
@@ -23,7 +23,13 @@
     {
       "Sid": "DynamoPasoClaro",
       "Effect": "Allow",
-      "Action": ["dynamodb:PutItem", "dynamodb:GetItem", "dynamodb:Query", "dynamodb:UpdateItem"],
+      "Action": [
+        "dynamodb:PutItem",
+        "dynamodb:GetItem",
+        "dynamodb:Query",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem"
+      ],
       "Resource": "arn:aws:dynamodb:us-east-2:018702068663:table/PasoClaro"
     },
     {
