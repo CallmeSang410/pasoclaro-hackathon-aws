@@ -3,178 +3,417 @@
 
   const API_URL = "https://vhq4j03nr5.execute-api.us-east-2.amazonaws.com";
   const STORAGE_SESSION = "pasoclaro_session_id";
-  const STORAGE_LANG = "pasoclaro_idioma";
-  const MAX_IMAGE_DIM = 1600;
+  const STORAGE_LANG = "claria_idioma";
+  const STORAGE_THEME = "claria_theme";
+  const STORAGE_SIZE = "claria_text_size";
+  const MAX_IMAGE_DIM = 1800;
   const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+  const SIZE_ORDER = ["normal", "large", "xlarge"];
 
   const I18N = {
     es: {
-      pageTitle: "PasoClaro",
+      pageTitle: "ClarIA",
       skipLink: "Ir al contenido principal",
-      subtitle: "Sube una foto de tu receta, recibo, trámite o formulario y te lo explico paso a paso",
-      uploadBtn: "Tomar o subir foto",
-      myDocs: "Mis documentos",
+      navHome: "Inicio",
+      navHelp: "Ayuda",
+      navSettings: "Ajustes",
+      homeHeading: "¿Qué documento quieres entender hoy?",
+      homeSubtitle: "Fotografía, sube o pega cualquier receta, recibo, carta o trámite y te lo explico paso a paso.",
+      cameraTitle: "Usar cámara",
+      cameraSub: "Fotografiar papel",
+      galleryTitle: "Subir imagen",
+      gallerySub: "Galería o captura",
+      dropPasteHtml: 'O arrastra una imagen aquí / pega una captura con <kbd>Ctrl</kbd> + <kbd>V</kbd>',
+      docsHeading: "Mis documentos",
       refresh: "Actualizar",
+      searchPlaceholder: "Buscar por nombre o resumen...",
+      filters: {
+        all: "Todos",
+        pending: "Pendientes",
+        salud: "Salud",
+        tramite: "Trámite",
+        formulario: "Formulario",
+      },
       loadingDocs: "Cargando tus documentos...",
-      noDocs: "Todavía no has subido documentos. Toca el botón de arriba para empezar.",
-      readingTitle: "Leyendo tu documento...",
-      readingSub: "Esto tarda entre 5 y 20 segundos. Espera un momento.",
-      newDoc: "Nuevo documento",
+      noDocs: "Todavía no tienes documentos guardados. Sube o fotografía uno arriba.",
+      noMatches: "No encontramos documentos con ese filtro.",
+      scanHeading: "Analizando tu documento...",
+      scanSteps: [
+        "1. Mejorando nitidez de la foto",
+        "2. Leyendo y reconstruyendo texto con IA",
+        "3. Creando tus pasos claros",
+      ],
+      backHome: "Inicio",
       viewPhoto: "Ver foto",
-      verifyBanner: "Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️",
-      retryPhoto: "Intentar con otra foto",
-      listen: "🔊 Escuchar",
-      listenLoading: "Preparando audio...",
-      translateToEn: "🌐 Traducir al inglés",
-      translateToEs: "🌐 Ver en español",
+      viewerHeading: "Documento original",
+      viewerLoading: "Cargando documento...",
+      enhanceDesk: "Nitidez",
+      enhanceMob: "Mejorar nitidez",
+      audioTitle: "Escuchar en voz alta",
+      audioSub: "Voz clara y pausada",
+      audioLoading: "Preparando voz...",
+      audioPlaying: "Reproduciendo",
+      audioPaused: "En pausa",
+      speedSlow: "Lento 0.8x",
+      speedNormal: "Normal 1.0x",
+      stepProgress: (n, total) => `Paso ${n} de ${total}`,
+      celebration: "¡Listo! Completaste todos los pasos",
+      translate: "Traducir",
       translating: "Traduciendo...",
-      audioReady: "Audio listo:",
-      progressText: (done, total) => `${done} de ${total} pasos`,
-      saving: "Guardando...",
-      saved: "Guardado ✓",
-      stepLabel: (n) => `Paso ${n}`,
-      avisoTitle: "Aviso importante",
-      modalTitle: "Foto original",
-      close: "Cerrar",
+      whatsapp: "WhatsApp",
+      print: "Imprimir",
+      newDoc: "Nuevo documento",
+      verifyBanner: "Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️.",
+      retryPhoto: "Intentar con otra foto",
+      tabList: "Lista completa",
+      tabFocus: "1 paso a la vez",
+      speakStep: "🔊 Escuchar paso",
+      focusMark: "✓ Marcar este paso como listo",
+      focusDone: "✓ Paso completado (tocar para desmarcar)",
+      prevStep: "← Anterior",
+      nextStep: "Siguiente →",
+      doneBadge: "Completado",
+      avisoHeading: "Aviso importante",
+      recentProgress: (d, t) => `${d} de ${t} pasos`,
+      recentDone: "Completado",
+      webcamTitle: "Usar cámara",
+      webcamSnap: "📸 Tomar foto",
+      webcamRetake: "Repetir",
+      webcamAnalyze: "Analizar documento",
+      webcamFile: "📁 Elegir archivo desde mi PC",
+      webcamDenied: "No pudimos acceder a tu cámara web. Puedes elegir un archivo desde tu computadora.",
+      helpTitle: "¿Cómo usar ClarIA?",
+      helpClose: "Entendido",
+      helpSteps: [
+        "1. Sube, fotografía o pega tu papel: recetas médicas, recibos de luz, formularios o cartas oficiales.",
+        "2. Sigue pasos claros a tu ritmo: usa la vista completa o 1 paso a la vez y marca lo que ya hiciste.",
+        "3. Escucha, traduce o comparte: reproduce la voz pausada, cambia entre español e inglés o envía por WhatsApp.",
+      ],
+      settingsTitle: "Ajustes",
+      setTheme: "Apariencia",
+      themeLight: "☀️ Claro",
+      themeDark: "🌙 Oscuro",
+      setSize: "Tamaño de letra",
+      sizeNormal: "Normal",
+      sizeLarge: "Grande",
+      sizeXLarge: "Extra grande",
+      setLang: "Idioma",
+      syncHeading: "Retomar en otro dispositivo",
+      syncDesc: "Copia tu enlace de sesión para ver este mismo historial en tu celular o computadora:",
+      syncCopy: "Copiar enlace",
+      syncCopied: "Enlace de sesión copiado",
+      syncImportLabel: "¿Traes un código o enlace desde otro dispositivo?",
+      syncPlaceholder: "Pega aquí el enlace o código...",
+      syncLoad: "Cargar",
+      syncLoaded: "Historial cargado correctamente",
+      syncInvalid: "Pega un enlace o código de sesión válido.",
+      settingsDone: "Listo",
       categories: {
         salud: "💊 Salud",
         tramite: "📄 Trámite",
         formulario: "📝 Formulario",
         otro: "📄 Documento",
       },
-      langName: { es: "Español", en: "English" },
       errors: {
-        network: "No pudimos conectarnos con el servicio. Revisa tu conexión a internet e intenta de nuevo.",
-        throttle: "Hay demasiadas solicitudes en este momento. Espera unos segundos e intenta de nuevo.",
-        badImage: "No pudimos leer esa imagen. Prueba con una foto JPEG o PNG más clara.",
-        tooLarge: "La foto pesa más de 4 MB incluso después de reducirla. Prueba tomar otra más cerca.",
-        generic: "No pudimos completar esta acción. Intenta de nuevo en unos segundos.",
+        network: "No pudimos conectarnos con ClarIA. Revisa tu conexión e intenta de nuevo.",
+        throttle: "Hay muchas solicitudes en este momento. Espera unos segundos.",
+        badImage: "No pudimos leer esa imagen. Prueba con una foto JPEG o PNG.",
+        tooLarge: "La foto supera los 4 MB incluso después de comprimirla.",
+        generic: "Ocurrió un problema al procesar la solicitud.",
       },
     },
     en: {
-      pageTitle: "PasoClaro",
+      pageTitle: "ClarIA",
       skipLink: "Skip to main content",
-      subtitle: "Upload a photo of your prescription, bill, notice or form and I will explain it step by step",
-      uploadBtn: "Take or upload photo",
-      myDocs: "My documents",
+      navHome: "Home",
+      navHelp: "Help",
+      navSettings: "Settings",
+      homeHeading: "Which document do you want to understand today?",
+      homeSubtitle: "Photograph, upload or paste any prescription, bill, notice or form and get simple step-by-step guidance.",
+      cameraTitle: "Use camera",
+      cameraSub: "Photograph paper",
+      galleryTitle: "Upload image",
+      gallerySub: "Gallery or screenshot",
+      dropPasteHtml: 'Or drag an image here / paste a screenshot with <kbd>Ctrl</kbd> + <kbd>V</kbd>',
+      docsHeading: "My documents",
       refresh: "Refresh",
+      searchPlaceholder: "Search by title or summary...",
+      filters: {
+        all: "All",
+        pending: "Pending",
+        salud: "Health",
+        tramite: "Procedure",
+        formulario: "Form",
+      },
       loadingDocs: "Loading your documents...",
-      noDocs: "You haven't uploaded any documents yet. Tap the button above to start.",
-      readingTitle: "Reading your document...",
-      readingSub: "This takes about 5 to 20 seconds. Please wait a moment.",
-      newDoc: "New document",
+      noDocs: "No saved documents yet. Upload or photograph one above.",
+      noMatches: "No documents match that filter.",
+      scanHeading: "Analyzing your document...",
+      scanSteps: [
+        "1. Improving photo sharpness",
+        "2. Reading and reconstructing text with AI",
+        "3. Creating clear steps for you",
+      ],
+      backHome: "Home",
       viewPhoto: "View photo",
-      verifyBanner: "Part of this document is hard to read. Check the steps marked with ⚠️",
-      retryPhoto: "Try another photo",
-      listen: "🔊 Listen",
-      listenLoading: "Preparing audio...",
-      translateToEn: "🌐 Translate to English",
-      translateToEs: "🌐 View in Spanish",
+      viewerHeading: "Original document",
+      viewerLoading: "Loading document...",
+      enhanceDesk: "Clarity",
+      enhanceMob: "Enhance clarity",
+      audioTitle: "Listen aloud",
+      audioSub: "Clear and steady voice",
+      audioLoading: "Preparing voice...",
+      audioPlaying: "Playing",
+      audioPaused: "Paused",
+      speedSlow: "Slow 0.8x",
+      speedNormal: "Normal 1.0x",
+      stepProgress: (n, total) => `Step ${n} of ${total}`,
+      celebration: "All done! You completed every step",
+      translate: "Translate",
       translating: "Translating...",
-      audioReady: "Audio ready:",
-      progressText: (done, total) => `${done} of ${total} steps`,
-      saving: "Saving...",
-      saved: "Saved ✓",
-      stepLabel: (n) => `Step ${n}`,
-      avisoTitle: "Important notice",
-      modalTitle: "Original photo",
-      close: "Close",
+      whatsapp: "WhatsApp",
+      print: "Print",
+      newDoc: "New document",
+      verifyBanner: "Part of this document is hard to read. Check the steps marked with ⚠️.",
+      retryPhoto: "Try another photo",
+      tabList: "Full list",
+      tabFocus: "1 step at a time",
+      speakStep: "🔊 Listen to step",
+      focusMark: "✓ Mark this step as done",
+      focusDone: "✓ Step completed (tap to undo)",
+      prevStep: "← Previous",
+      nextStep: "Next →",
+      doneBadge: "Completed",
+      avisoHeading: "Important notice",
+      recentProgress: (d, t) => `${d} of ${t} steps`,
+      recentDone: "Completed",
+      webcamTitle: "Use camera",
+      webcamSnap: "📸 Take photo",
+      webcamRetake: "Retake",
+      webcamAnalyze: "Analyze document",
+      webcamFile: "📁 Choose a file from computer",
+      webcamDenied: "Could not access your webcam. Choose an image file instead.",
+      helpTitle: "How to use ClarIA",
+      helpClose: "Got it",
+      helpSteps: [
+        "1. Upload, photograph or paste your paper: prescriptions, utility bills, forms or official letters.",
+        "2. Follow clear steps at your pace: view the full list or 1 step at a time and check off progress.",
+        "3. Listen, translate or share: play steady voice audio, switch Spanish/English or share via WhatsApp.",
+      ],
+      settingsTitle: "Settings",
+      setTheme: "Appearance",
+      themeLight: "☀️ Light",
+      themeDark: "🌙 Dark",
+      setSize: "Text size",
+      sizeNormal: "Normal",
+      sizeLarge: "Large",
+      sizeXLarge: "Extra large",
+      setLang: "Language",
+      syncHeading: "Resume on another device",
+      syncDesc: "Copy your session link to access this exact history on your phone or computer:",
+      syncCopy: "Copy link",
+      syncCopied: "Session link copied",
+      syncImportLabel: "Bringing a link or code from another device?",
+      syncPlaceholder: "Paste link or code here...",
+      syncLoad: "Load",
+      syncLoaded: "History loaded",
+      syncInvalid: "Please paste a valid session link or code.",
+      settingsDone: "Done",
       categories: {
         salud: "💊 Health",
-        tramite: "📄 Procedure / Bill",
+        tramite: "📄 Procedure",
         formulario: "📝 Form",
         otro: "📄 Document",
       },
-      langName: { es: "Spanish", en: "English" },
       errors: {
-        network: "We couldn't reach the service. Check your internet connection and try again.",
-        throttle: "Too many requests right now. Please wait a few seconds and try again.",
-        badImage: "We couldn't read that image. Try a clearer JPEG or PNG photo.",
-        tooLarge: "The photo is over 4 MB even after resizing. Please try another photo.",
-        generic: "Something went wrong. Please try again in a few seconds.",
+        network: "Could not connect to ClarIA. Check your internet connection and try again.",
+        throttle: "Too many requests right now. Wait a few seconds and try again.",
+        badImage: "Could not read that image. Try a JPEG or PNG photo.",
+        tooLarge: "Photo exceeds 4 MB even after compression.",
+        generic: "Something went wrong processing the request.",
       },
     },
   };
 
   const state = {
-    sessionId: getSessionId(),
-    uiLang: getInitialLang(),
+    sessionId: resolveSessionId(),
+    uiLang: localStorage.getItem(STORAGE_LANG) === "en" ? "en" : "es",
+    theme: localStorage.getItem(STORAGE_THEME) === "dark" ? "dark" : "light",
+    textSize: SIZE_ORDER.includes(localStorage.getItem(STORAGE_SIZE)) ? localStorage.getItem(STORAGE_SIZE) : "normal",
+    activeView: "home",
+    allDocs: [],
+    searchQuery: "",
+    filterType: "all",
     currentDoc: null,
     activeDocLang: "es",
     translations: {},
     audioCache: {},
+    slowAudio: false,
+    stepMode: "list", // "list" | "focus"
+    focusIndex: 0,
+    scanTimer: null,
+    scanThumbUrl: "",
+    zoom: 1,
+    rotation: 0,
+    enhanced: false,
+    webcamStream: null,
+    webcamBlob: null,
   };
 
   const el = {
     skipLink: document.getElementById("skip-link"),
-    errorBanner: document.getElementById("error-banner"),
-    errorText: document.getElementById("error-text"),
-    btnCloseError: document.getElementById("btn-close-error"),
+    btnBrandHome: document.getElementById("btn-brand-home"),
+    deskNavHome: document.getElementById("desk-nav-home"),
+    deskNavHelp: document.getElementById("desk-nav-help"),
+    btnTextSize: document.getElementById("btn-text-size"),
+    btnTheme: document.getElementById("btn-theme"),
+    btnLang: document.getElementById("btn-lang"),
+    btnSettingsTop: document.getElementById("btn-settings-top"),
 
+    toastRegion: document.getElementById("toast-region"),
     viewHome: document.getElementById("view-home"),
-    viewLoading: document.getElementById("view-loading"),
+    viewScanning: document.getElementById("view-scanning"),
     viewResult: document.getElementById("view-result"),
 
-    langButtons: Array.from(document.querySelectorAll(".lang-btn")),
+    homeHeading: document.getElementById("home-heading"),
     homeSubtitle: document.getElementById("home-subtitle"),
-    fileInput: document.getElementById("file-input"),
-    btnUploadPhoto: document.getElementById("btn-upload-photo"),
-    uploadBtnLabel: document.getElementById("upload-btn-label"),
+    cameraInput: document.getElementById("camera-input"),
+    galleryInput: document.getElementById("gallery-input"),
+    btnCamera: document.getElementById("btn-camera"),
+    btnGallery: document.getElementById("btn-gallery"),
+    cameraTitle: document.getElementById("camera-title"),
+    cameraSub: document.getElementById("camera-sub"),
+    galleryTitle: document.getElementById("gallery-title"),
+    gallerySub: document.getElementById("gallery-sub"),
+    dropPasteZone: document.getElementById("drop-paste-zone"),
+    dropPasteText: document.getElementById("drop-paste-text"),
 
-    historyHeading: document.getElementById("history-heading"),
-    btnRefreshDocs: document.getElementById("btn-refresh-docs"),
+    docsHeading: document.getElementById("docs-heading"),
+    btnRefresh: document.getElementById("btn-refresh"),
     refreshLabel: document.getElementById("refresh-label"),
-    historyStatus: document.getElementById("history-status"),
-    historyList: document.getElementById("history-list"),
+    docsSearch: document.getElementById("docs-search"),
+    filterChips: Array.from(document.querySelectorAll(".chip-btn")),
+    docsEmptyMsg: document.getElementById("docs-empty-msg"),
+    docsGrid: document.getElementById("docs-grid"),
 
-    loadingTitle: document.getElementById("loading-title"),
-    loadingSubtitle: document.getElementById("loading-subtitle"),
+    scanThumb: document.getElementById("scan-thumb"),
+    scanHeading: document.getElementById("scan-heading"),
+    scanStepsList: document.getElementById("scan-steps-list"),
+    scanStep0: document.getElementById("scan-step-0"),
+    scanStep1: document.getElementById("scan-step-1"),
+    scanStep2: document.getElementById("scan-step-2"),
 
-    btnNewDoc: document.getElementById("btn-new-doc"),
-    newDocLabel: document.getElementById("new-doc-label"),
-    btnViewPhoto: document.getElementById("btn-view-photo"),
-    viewPhotoLabel: document.getElementById("view-photo-label"),
-
-    resultCategory: document.getElementById("result-category"),
-    resultLangPill: document.getElementById("result-lang-pill"),
-    resultTitle: document.getElementById("result-title"),
-    resultSummary: document.getElementById("result-summary"),
-    verifyBanner: document.getElementById("verify-banner"),
-    verifyText: document.getElementById("verify-text"),
-    emptyDocBox: document.getElementById("empty-doc-box"),
-    btnRetryPhoto: document.getElementById("btn-retry-photo"),
-    retryPhotoLabel: document.getElementById("retry-photo-label"),
-
-    resultActions: document.getElementById("result-actions"),
-    btnListen: document.getElementById("btn-listen"),
-    listenBtnLabel: document.getElementById("listen-btn-label"),
-    btnTranslate: document.getElementById("btn-translate"),
-    translateBtnLabel: document.getElementById("translate-btn-label"),
-
-    audioWrap: document.getElementById("audio-wrap"),
-    audioStatus: document.getElementById("audio-status"),
+    audioCard: document.getElementById("audio-card"),
+    btnAudioPlay: document.getElementById("btn-audio-play"),
+    audioPlayIcon: document.getElementById("audio-play-icon"),
+    audioTitle: document.getElementById("audio-title"),
+    audioSubtitle: document.getElementById("audio-subtitle"),
+    btnAudioSpeed: document.getElementById("btn-audio-speed"),
+    audioProgressFill: document.getElementById("audio-progress-fill"),
+    audioTime: document.getElementById("audio-time"),
+    audioEq: document.getElementById("audio-eq"),
     audioPlayer: document.getElementById("audio-player"),
 
-    progressBox: document.getElementById("progress-box"),
-    progressText: document.getElementById("progress-text"),
-    progressSync: document.getElementById("progress-sync"),
+    viewerHeading: document.getElementById("viewer-heading"),
+    deskViewerStatus: document.getElementById("desk-viewer-status"),
+    deskViewerImg: document.getElementById("desk-viewer-img"),
+    mobViewerStatus: document.getElementById("mob-viewer-status"),
+    mobViewerImg: document.getElementById("mob-viewer-img"),
+    btnEnhanceDesk: document.getElementById("btn-enhance-desk"),
+    btnEnhanceMob: document.getElementById("btn-enhance-mob"),
+    enhanceDeskLabel: document.getElementById("enhance-desk-label"),
+    enhanceMobLabel: document.getElementById("enhance-mob-label"),
+    photoModalTitle: document.getElementById("photo-modal-title"),
+
+    btnBackHome: document.getElementById("btn-back-home"),
+    backHomeLabel: document.getElementById("back-home-label"),
+    resultCategory: document.getElementById("result-category"),
+    btnViewPhotoMob: document.getElementById("btn-view-photo-mob"),
+    viewPhotoLabel: document.getElementById("view-photo-label"),
+    resultTitle: document.getElementById("result-title"),
+    resultSummary: document.getElementById("result-summary"),
+    docProgressWrap: document.getElementById("doc-progress-wrap"),
+    progressLabel: document.getElementById("progress-label"),
+    progressPct: document.getElementById("progress-pct"),
     progressTrack: document.getElementById("progress-track"),
     progressFill: document.getElementById("progress-fill"),
+    celebrationCard: document.getElementById("celebration-card"),
+    celebrationText: document.getElementById("celebration-text"),
 
+    btnTranslate: document.getElementById("btn-translate"),
+    translateLabel: document.getElementById("translate-label"),
+    btnWhatsapp: document.getElementById("btn-whatsapp"),
+    whatsappLabel: document.getElementById("whatsapp-label"),
+    btnPrint: document.getElementById("btn-print"),
+    printLabel: document.getElementById("print-label"),
+    btnNewDoc: document.getElementById("btn-new-doc"),
+    newDocLabel: document.getElementById("new-doc-label"),
+
+    verifyBanner: document.getElementById("verify-banner"),
+    verifyBannerText: document.getElementById("verify-banner-text"),
+    otroFallback: document.getElementById("otro-fallback"),
+    btnRetryPhoto: document.getElementById("btn-retry-photo"),
+    retryPhotoLabel: document.getElementById("retry-photo-label"),
+    viewModeSwitch: document.getElementById("view-mode-switch"),
+    tabList: document.getElementById("tab-list"),
+    tabFocus: document.getElementById("tab-focus"),
+    focusContainer: document.getElementById("focus-container"),
     stepsList: document.getElementById("steps-list"),
-    avisoBox: document.getElementById("aviso-box"),
+    avisoCard: document.getElementById("aviso-card"),
     avisoHeading: document.getElementById("aviso-heading"),
     avisoText: document.getElementById("aviso-text"),
 
-    photoModal: document.getElementById("photo-modal"),
-    modalBackdrop: document.getElementById("modal-backdrop"),
-    modalHeading: document.getElementById("modal-heading"),
-    btnCloseModal: document.getElementById("btn-close-modal"),
-    closeModalLabel: document.getElementById("close-modal-label"),
-    modalImage: document.getElementById("modal-image"),
+    mobNavHome: document.getElementById("mob-nav-home"),
+    mobNavHelp: document.getElementById("mob-nav-help"),
+    mobNavSettings: document.getElementById("mob-nav-settings"),
+    mobHomeLabel: document.getElementById("mob-home-label"),
+    mobHelpLabel: document.getElementById("mob-help-label"),
+    mobSettingsLabel: document.getElementById("mob-settings-label"),
+
+    webcamTitle: document.getElementById("webcam-title"),
+    webcamError: document.getElementById("webcam-error"),
+    webcamVideo: document.getElementById("webcam-video"),
+    webcamPreview: document.getElementById("webcam-preview"),
+    webcamGuide: document.getElementById("webcam-guide"),
+    btnWebcamSnap: document.getElementById("btn-webcam-snap"),
+    webcamConfirmRow: document.getElementById("webcam-confirm-row"),
+    btnWebcamRetake: document.getElementById("btn-webcam-retake"),
+    btnWebcamAnalyze: document.getElementById("btn-webcam-analyze"),
+    btnWebcamFile: document.getElementById("btn-webcam-file"),
+
+    helpTitle: document.getElementById("help-title"),
+    helpSteps: document.getElementById("help-steps"),
+    helpCloseBtn: document.getElementById("help-close-btn"),
+
+    settingsTitle: document.getElementById("settings-title"),
+    setThemeHeading: document.getElementById("set-theme-heading"),
+    setSizeHeading: document.getElementById("set-size-heading"),
+    setLangHeading: document.getElementById("set-lang-heading"),
+    optThemeLight: document.getElementById("opt-theme-light"),
+    optThemeDark: document.getElementById("opt-theme-dark"),
+    optSizeNormal: document.getElementById("opt-size-normal"),
+    optSizeLarge: document.getElementById("opt-size-large"),
+    optSizeXLarge: document.getElementById("opt-size-xlarge"),
+    optLangEs: document.getElementById("opt-lang-es"),
+    optLangEn: document.getElementById("opt-lang-en"),
+    syncHeading: document.getElementById("sync-heading"),
+    syncDesc: document.getElementById("sync-desc"),
+    syncLinkInput: document.getElementById("sync-link-input"),
+    btnCopySession: document.getElementById("btn-copy-session"),
+    syncImportLabel: document.getElementById("sync-import-label"),
+    syncImportInput: document.getElementById("sync-import-input"),
+    btnLoadSession: document.getElementById("btn-load-session"),
+    settingsDoneBtn: document.getElementById("settings-done-btn"),
   };
 
-  function getSessionId() {
+  function resolveSessionId() {
+    const params = new URLSearchParams(window.location.search);
+    const incoming = (params.get("session") || "").trim();
+    if (incoming && incoming.length <= 128) {
+      localStorage.setItem(STORAGE_SESSION, incoming);
+      window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
+      return incoming;
+    }
     let id = localStorage.getItem(STORAGE_SESSION);
     if (!id) {
       id = crypto.randomUUID();
@@ -183,63 +422,191 @@
     return id;
   }
 
-  function getInitialLang() {
-    const saved = localStorage.getItem(STORAGE_LANG);
-    return saved === "en" ? "en" : "es";
+  function extractSessionCode(raw) {
+    const val = String(raw || "").trim();
+    if (!val) return "";
+    try {
+      const url = new URL(val);
+      const q = (url.searchParams.get("session") || "").trim();
+      if (q && q.length <= 128) return q;
+    } catch {
+      // raw session string
+    }
+    const m = val.match(/session=([^&\s]+)/);
+    if (m && m[1]) return decodeURIComponent(m[1]).slice(0, 128);
+    return val.length <= 128 ? val : "";
   }
 
   function t() {
     return I18N[state.uiLang];
   }
 
-  function showError(message) {
-    el.errorText.textContent = message;
-    el.errorBanner.classList.remove("is-hidden");
-    el.errorBanner.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  function showToast(msg, isError = false) {
+    const node = document.createElement("div");
+    node.className = `toast${isError ? " is-error" : ""}`;
+    node.textContent = msg;
+    el.toastRegion.appendChild(node);
+    setTimeout(() => {
+      node.remove();
+    }, 3600);
   }
 
-  function hideError() {
-    el.errorText.textContent = "";
-    el.errorBanner.classList.add("is-hidden");
+  function applyTheme() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    const dark = state.theme === "dark";
+    el.btnTheme.textContent = dark ? "☀️" : "🌙";
+    el.btnTheme.setAttribute("aria-pressed", String(dark));
+    el.optThemeLight.classList.toggle("is-active", !dark);
+    el.optThemeDark.classList.toggle("is-active", dark);
   }
 
-  function showView(viewName) {
-    el.viewHome.classList.toggle("is-hidden", viewName !== "home");
-    el.viewLoading.classList.toggle("is-hidden", viewName !== "loading");
-    el.viewResult.classList.toggle("is-hidden", viewName !== "result");
+  function applyTextSize() {
+    document.documentElement.setAttribute("data-size", state.textSize);
+    el.optSizeNormal.classList.toggle("is-active", state.textSize === "normal");
+    el.optSizeLarge.classList.toggle("is-active", state.textSize === "large");
+    el.optSizeXLarge.classList.toggle("is-active", state.textSize === "xlarge");
+    el.btnTextSize.textContent =
+      state.textSize === "normal" ? "A+" : state.textSize === "large" ? "A++" : "A+++";
   }
 
   function applyUiLanguage() {
-    const strings = t();
+    const s = t();
     document.documentElement.lang = state.uiLang;
-    document.title = strings.pageTitle;
+    document.title = s.pageTitle;
+    el.skipLink.textContent = s.skipLink;
 
-    el.skipLink.textContent = strings.skipLink;
-    el.homeSubtitle.textContent = strings.subtitle;
-    el.uploadBtnLabel.textContent = strings.uploadBtn;
-    el.historyHeading.textContent = strings.myDocs;
-    el.refreshLabel.textContent = strings.refresh;
-    el.loadingTitle.textContent = strings.readingTitle;
-    el.loadingSubtitle.textContent = strings.readingSub;
-    el.newDocLabel.textContent = strings.newDoc;
-    el.viewPhotoLabel.textContent = strings.viewPhoto;
-    el.retryPhotoLabel.textContent = strings.retryPhoto;
-    el.modalHeading.textContent = strings.modalTitle;
-    el.closeModalLabel.textContent = strings.close;
+    el.btnLang.textContent = state.uiLang.toUpperCase();
+    el.optLangEs.classList.toggle("is-active", state.uiLang === "es");
+    el.optLangEn.classList.toggle("is-active", state.uiLang === "en");
 
-    el.langButtons.forEach((btn) => {
-      const active = btn.dataset.lang === state.uiLang;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", String(active));
+    el.deskNavHome.textContent = s.navHome;
+    el.deskNavHelp.textContent = s.navHelp;
+    el.mobHomeLabel.textContent = s.navHome;
+    el.mobHelpLabel.textContent = s.navHelp;
+    el.mobSettingsLabel.textContent = s.navSettings;
+
+    el.homeHeading.textContent = s.homeHeading;
+    el.homeSubtitle.textContent = s.homeSubtitle;
+    el.cameraTitle.textContent = s.cameraTitle;
+    el.cameraSub.textContent = s.cameraSub;
+    el.galleryTitle.textContent = s.galleryTitle;
+    el.gallerySub.textContent = s.gallerySub;
+    el.dropPasteText.innerHTML = s.dropPasteHtml;
+
+    el.docsHeading.textContent = s.docsHeading;
+    el.refreshLabel.textContent = s.refresh;
+    el.docsSearch.placeholder = s.searchPlaceholder;
+    el.filterChips.forEach((chip) => {
+      chip.textContent = s.filters[chip.dataset.filter] || chip.dataset.filter;
     });
 
-    if (state.currentDoc && !el.viewResult.classList.contains("is-hidden")) {
+    el.scanHeading.textContent = s.scanHeading;
+    el.scanStep0.textContent = s.scanSteps[0];
+    el.scanStep1.textContent = s.scanSteps[1];
+    el.scanStep2.textContent = s.scanSteps[2];
+
+    el.backHomeLabel.textContent = s.backHome;
+    el.viewPhotoLabel.textContent = s.viewPhoto;
+    el.viewerHeading.textContent = s.viewerHeading;
+    el.photoModalTitle.textContent = s.viewerHeading;
+    el.enhanceDeskLabel.textContent = s.enhanceDesk;
+    el.enhanceMobLabel.textContent = s.enhanceMob;
+
+    el.audioTitle.textContent = s.audioTitle;
+    el.audioSubtitle.textContent = s.audioSub;
+    el.celebrationText.textContent = s.celebration;
+    el.translateLabel.textContent = s.translate;
+    el.whatsappLabel.textContent = s.whatsapp;
+    el.printLabel.textContent = s.print;
+    el.newDocLabel.textContent = s.newDoc;
+    el.tabList.textContent = s.tabList;
+    el.tabFocus.textContent = s.tabFocus;
+    el.retryPhotoLabel.textContent = s.retryPhoto;
+
+    el.webcamTitle.textContent = s.webcamTitle;
+    el.btnWebcamSnap.textContent = s.webcamSnap;
+    el.btnWebcamRetake.textContent = s.webcamRetake;
+    el.btnWebcamAnalyze.textContent = s.webcamAnalyze;
+    el.btnWebcamFile.textContent = s.webcamFile;
+
+    el.helpTitle.textContent = s.helpTitle;
+    el.helpCloseBtn.textContent = s.helpClose;
+    el.helpSteps.innerHTML = "";
+    s.helpSteps.forEach((line) => {
+      const li = document.createElement("li");
+      const [lead, ...rest] = line.split(": ");
+      const strong = document.createElement("strong");
+      strong.textContent = `${lead}: `;
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(rest.join(": ")));
+      el.helpSteps.appendChild(li);
+    });
+
+    el.settingsTitle.textContent = s.settingsTitle;
+    el.setThemeHeading.textContent = s.setTheme;
+    el.optThemeLight.textContent = s.themeLight;
+    el.optThemeDark.textContent = s.themeDark;
+    el.setSizeHeading.textContent = s.setSize;
+    el.optSizeNormal.textContent = s.sizeNormal;
+    el.optSizeLarge.textContent = s.sizeLarge;
+    el.optSizeXLarge.textContent = s.sizeXLarge;
+    el.setLangHeading.textContent = s.setLang;
+    el.syncHeading.textContent = s.syncHeading;
+    el.syncDesc.textContent = s.syncDesc;
+    el.btnCopySession.textContent = s.syncCopy;
+    el.syncImportLabel.textContent = s.syncImportLabel;
+    el.syncImportInput.placeholder = s.syncPlaceholder;
+    el.btnLoadSession.textContent = s.syncLoad;
+    el.settingsDoneBtn.textContent = s.settingsDone;
+
+    renderDocsList();
+    if (state.currentDoc && state.activeView === "result") {
       renderResult();
     }
   }
 
+  function showView(name) {
+    state.activeView = name;
+    el.viewHome.classList.toggle("is-hidden", name !== "home");
+    el.viewScanning.classList.toggle("is-hidden", name !== "scanning");
+    el.viewResult.classList.toggle("is-hidden", name !== "result");
+    el.deskNavHome.classList.toggle("is-active", name === "home");
+    el.mobNavHome.classList.toggle("is-active", name === "home");
+  }
+
+  function setScannerStep(idx) {
+    const items = Array.from(el.scanStepsList.querySelectorAll(".scan-step"));
+    items.forEach((li, i) => {
+      li.classList.toggle("is-finished", i < idx);
+      li.classList.toggle("is-current", i === idx);
+    });
+  }
+
+  function startScanner(thumbUrl) {
+    stopScanner();
+    if (state.scanThumbUrl) {
+      URL.revokeObjectURL(state.scanThumbUrl);
+    }
+    state.scanThumbUrl = thumbUrl;
+    el.scanThumb.src = thumbUrl;
+    setScannerStep(0);
+    showView("scanning");
+    let step = 0;
+    state.scanTimer = setInterval(() => {
+      step = Math.min(step + 1, 2);
+      setScannerStep(step);
+    }, 1800);
+  }
+
+  function stopScanner() {
+    if (state.scanTimer) {
+      clearInterval(state.scanTimer);
+      state.scanTimer = null;
+    }
+  }
+
   async function requestApi(method, path, body = null) {
-    const strings = t();
+    const s = t();
     const opts = {
       method,
       headers: { "Content-Type": "application/json" },
@@ -252,34 +619,33 @@
     try {
       response = await fetch(`${API_URL}${path}`, opts);
     } catch {
-      throw new Error(strings.errors.network);
+      throw new Error(s.errors.network);
     }
 
-    let payload = {};
+    let data = {};
     try {
-      payload = await response.json();
+      data = await response.json();
     } catch {
-      payload = {};
+      data = {};
     }
 
     if (!response.ok) {
       if (response.status === 429) {
-        throw new Error(strings.errors.throttle);
+        throw new Error(s.errors.throttle);
       }
-      throw new Error(payload.error || strings.errors.generic);
+      throw new Error(data.error || s.errors.generic);
     }
-
-    return payload;
+    return data;
   }
 
-  function resizeAndEncodeJpeg(file) {
-    const strings = t();
+  function resizeAndEncodeJpeg(blobOrFile) {
+    const s = t();
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error(strings.errors.badImage));
+      reader.onerror = () => reject(new Error(s.errors.badImage));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error(strings.errors.badImage));
+        img.onerror = () => reject(new Error(s.errors.badImage));
         img.onload = () => {
           let { width, height } = img;
           if (width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM) {
@@ -296,20 +662,20 @@
           ctx.fillRect(0, 0, width, height);
           ctx.drawImage(img, 0, 0, width, height);
 
-          let quality = 0.8;
+          let quality = 0.88;
           let dataUrl = canvas.toDataURL("image/jpeg", quality);
           let base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
           let approxBytes = Math.floor((base64.length * 3) / 4);
 
-          while (approxBytes >= MAX_IMAGE_BYTES && quality > 0.4) {
-            quality = Number((quality - 0.1).toFixed(2));
+          while (approxBytes >= MAX_IMAGE_BYTES && quality > 0.45) {
+            quality = Number((quality - 0.08).toFixed(2));
             dataUrl = canvas.toDataURL("image/jpeg", quality);
             base64 = dataUrl.replace(/^data:image\/jpeg;base64,/, "");
             approxBytes = Math.floor((base64.length * 3) / 4);
           }
 
           if (approxBytes >= MAX_IMAGE_BYTES) {
-            reject(new Error(strings.errors.tooLarge));
+            reject(new Error(s.errors.tooLarge));
             return;
           }
 
@@ -317,29 +683,178 @@
         };
         img.src = reader.result;
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(blobOrFile);
     });
   }
 
-  async function handlePhotoSelected(file) {
-    if (!file) return;
-    hideError();
-    showView("loading");
+  async function processImageBlob(blobOrFile) {
+    if (!blobOrFile) return;
+    startScanner(URL.createObjectURL(blobOrFile));
 
     try {
-      const imagenBase64 = await resizeAndEncodeJpeg(file);
+      const imagenBase64 = await resizeAndEncodeJpeg(blobOrFile);
+      setScannerStep(1);
       const doc = await requestApi("POST", "/documentos", {
         session_id: state.sessionId,
         imagen_base64: imagenBase64,
         idioma: state.uiLang,
       });
+      setScannerStep(2);
+      stopScanner();
       openDocumentResult(doc);
-      loadDocumentsHistory();
+      loadDocuments();
     } catch (err) {
+      stopScanner();
       showView("home");
-      showError(err.message);
+      showToast(err.message, true);
     } finally {
-      el.fileInput.value = "";
+      el.cameraInput.value = "";
+      el.galleryInput.value = "";
+    }
+  }
+
+  function isMobileDevice() {
+    return (
+      window.matchMedia("(pointer: coarse)").matches ||
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+    );
+  }
+
+  function stopWebcam() {
+    if (state.webcamStream) {
+      state.webcamStream.getTracks().forEach((track) => track.stop());
+      state.webcamStream = null;
+    }
+    el.webcamVideo.srcObject = null;
+  }
+
+  async function openCameraFlow() {
+    if (isMobileDevice() || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      el.cameraInput.click();
+      return;
+    }
+
+    state.webcamBlob = null;
+    el.webcamError.classList.add("is-hidden");
+    el.webcamVideo.classList.remove("is-hidden");
+    el.webcamGuide.classList.remove("is-hidden");
+    el.webcamPreview.classList.add("is-hidden");
+    el.btnWebcamSnap.classList.remove("is-hidden");
+    el.webcamConfirmRow.classList.add("is-hidden");
+    openModal("webcam-modal");
+
+    try {
+      state.webcamStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      el.webcamVideo.srcObject = state.webcamStream;
+    } catch {
+      el.webcamError.textContent = t().webcamDenied;
+      el.webcamError.classList.remove("is-hidden");
+      el.webcamVideo.classList.add("is-hidden");
+      el.webcamGuide.classList.add("is-hidden");
+      el.btnWebcamSnap.classList.add("is-hidden");
+    }
+  }
+
+  function snapWebcam() {
+    const v = el.webcamVideo;
+    if (!v.videoWidth || !v.videoHeight) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext("2d").drawImage(v, 0, 0);
+    c.toBlob(
+      (blob) => {
+        if (!blob) return;
+        state.webcamBlob = blob;
+        el.webcamPreview.src = URL.createObjectURL(blob);
+        el.webcamVideo.classList.add("is-hidden");
+        el.webcamGuide.classList.add("is-hidden");
+        el.webcamPreview.classList.remove("is-hidden");
+        el.btnWebcamSnap.classList.add("is-hidden");
+        el.webcamConfirmRow.classList.remove("is-hidden");
+      },
+      "image/jpeg",
+      0.92
+    );
+  }
+
+  function formatAudioTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return "0:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function stopAudioAndSpeech() {
+    el.audioPlayer.pause();
+    el.audioPlayer.removeAttribute("src");
+    el.audioPlayIcon.textContent = "▶";
+    el.audioProgressFill.style.width = "0%";
+    el.audioTime.textContent = "0:00 / 0:00";
+    el.audioEq.classList.remove("is-playing");
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function speakSingleStep(text) {
+    if (!("speechSynthesis" in window)) {
+      showToast(t().errors.generic, true);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const clean = String(text).replace("⚠️", "").trim();
+    if (!clean) return;
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = state.activeDocLang === "en" ? "en-US" : "es-MX";
+    u.rate = state.slowAudio ? 0.85 : 0.95;
+    window.speechSynthesis.speak(u);
+  }
+
+  function applyViewerState() {
+    const transform = `scale(${state.zoom}) rotate(${state.rotation}deg)`;
+    [el.deskViewerImg, el.mobViewerImg].forEach((img) => {
+      img.style.transform = transform;
+      img.classList.toggle("is-enhanced", state.enhanced);
+    });
+    el.btnEnhanceDesk.setAttribute("aria-pressed", String(state.enhanced));
+    el.btnEnhanceMob.setAttribute("aria-pressed", String(state.enhanced));
+  }
+
+  function setViewerImages(url) {
+    [
+      [el.deskViewerImg, el.deskViewerStatus],
+      [el.mobViewerImg, el.mobViewerStatus],
+    ].forEach(([img, status]) => {
+      if (url) {
+        img.src = url;
+        img.classList.remove("is-hidden");
+        status.classList.add("is-hidden");
+      } else {
+        img.removeAttribute("src");
+        img.classList.add("is-hidden");
+        status.textContent = t().viewerLoading;
+        status.classList.remove("is-hidden");
+      }
+    });
+  }
+
+  async function fetchDocumentPhoto(docId) {
+    setViewerImages("");
+    try {
+      const full = await requestApi(
+        "GET",
+        `/documentos/${encodeURIComponent(docId)}?session_id=${encodeURIComponent(state.sessionId)}`
+      );
+      if (state.currentDoc && state.currentDoc.doc_id === docId && full.imagen_url) {
+        setViewerImages(full.imagen_url);
+      }
+    } catch {
+      el.deskViewerStatus.textContent = t().errors.generic;
+      el.mobViewerStatus.textContent = t().errors.generic;
     }
   }
 
@@ -362,11 +877,19 @@
       }
     }
 
-    el.audioWrap.classList.add("is-hidden");
-    el.audioPlayer.removeAttribute("src");
-    el.progressSync.textContent = "";
+    const pasos = state.translations[state.activeDocLang].pasos;
+    const doneSet = new Set(doc.pasos_completados || []);
+    const firstPending = pasos.findIndex((_, i) => !doneSet.has(i));
+    state.focusIndex = firstPending >= 0 ? firstPending : 0;
+
+    state.zoom = 1;
+    state.rotation = 0;
+    state.enhanced = false;
+    applyViewerState();
+    stopAudioAndSpeech();
     renderResult();
     showView("result");
+    fetchDocumentPhoto(doc.doc_id);
   }
 
   function getActiveDocView() {
@@ -379,107 +902,225 @@
     };
   }
 
+  function buildWhatsAppHref(view) {
+    const pasos = Array.isArray(view.pasos) ? view.pasos : [];
+    const lines = [
+      `*ClarIA — ${view.tipo_documento || "Documento"}*`,
+      view.resumen ? `\n${view.resumen}` : "",
+      pasos.length ? "\n" + pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : "",
+      view.aviso ? `\n_${view.aviso}_` : "",
+    ];
+    return `https://wa.me/?text=${encodeURIComponent(lines.filter(Boolean).join("\n"))}`;
+  }
+
+  function renderFocusCard(pasos, doneSet) {
+    const s = t();
+    if (state.focusIndex >= pasos.length) {
+      state.focusIndex = Math.max(0, pasos.length - 1);
+    }
+    const idx = state.focusIndex;
+    const txtVal = pasos[idx];
+    const isDone = doneSet.has(idx);
+    const isAlert = String(txtVal).trim().startsWith("⚠️");
+
+    el.focusContainer.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "focus-card";
+    if (isDone) card.classList.add("is-done");
+    else if (isAlert) card.classList.add("is-alert");
+
+    const top = document.createElement("div");
+    top.className = "focus-top";
+
+    const num = document.createElement("span");
+    num.className = "focus-num";
+    num.textContent = `${isAlert ? "⚠️ " : ""}${s.stepProgress(idx + 1, pasos.length)}`;
+
+    const speakBtn = document.createElement("button");
+    speakBtn.type = "button";
+    speakBtn.className = "speak-mini-btn";
+    speakBtn.textContent = s.speakStep;
+    speakBtn.addEventListener("click", () => speakSingleStep(txtVal));
+
+    top.appendChild(num);
+    top.appendChild(speakBtn);
+
+    const p = document.createElement("p");
+    p.className = "focus-text";
+    p.textContent = txtVal;
+
+    const checkBtn = document.createElement("button");
+    checkBtn.type = "button";
+    checkBtn.className = "focus-check-btn";
+    checkBtn.textContent = isDone ? s.focusDone : s.focusMark;
+    checkBtn.addEventListener("click", () => toggleStep(idx));
+
+    const nav = document.createElement("div");
+    nav.className = "focus-nav";
+
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "btn btn-outline";
+    prev.textContent = s.prevStep;
+    prev.disabled = idx === 0;
+    prev.addEventListener("click", () => {
+      if (state.focusIndex > 0) {
+        state.focusIndex -= 1;
+        renderResult();
+      }
+    });
+
+    const next = document.createElement("button");
+    next.type = "button";
+    next.className = "btn btn-primary";
+    next.textContent = s.nextStep;
+    next.disabled = idx >= pasos.length - 1;
+    next.addEventListener("click", () => {
+      if (state.focusIndex < pasos.length - 1) {
+        state.focusIndex += 1;
+        renderResult();
+      }
+    });
+
+    nav.appendChild(prev);
+    nav.appendChild(next);
+    card.appendChild(top);
+    card.appendChild(p);
+    card.appendChild(checkBtn);
+    card.appendChild(nav);
+    el.focusContainer.appendChild(card);
+  }
+
   function renderResult() {
     const doc = state.currentDoc;
     const view = getActiveDocView();
     if (!doc || !view) return;
 
-    const strings = t();
-    const docStrings = I18N[state.activeDocLang];
+    const s = t();
     const pasos = Array.isArray(view.pasos) ? view.pasos : [];
     const doneSet = new Set(doc.pasos_completados || []);
-    const isUnreadableOtro = doc.categoria === "otro" && pasos.length === 0;
+    const isOtroEmpty = doc.categoria === "otro" && pasos.length === 0;
 
-    el.resultCategory.textContent = strings.categories[doc.categoria] || strings.categories.otro;
-    el.resultLangPill.textContent = strings.langName[state.activeDocLang] || state.activeDocLang;
-    el.resultTitle.textContent = view.tipo_documento || strings.categories.otro;
+    el.resultCategory.textContent = s.categories[doc.categoria] || s.categories.otro;
+    el.resultTitle.textContent = view.tipo_documento || s.categories.otro;
     el.resultSummary.textContent = view.resumen || "";
-
-    el.verifyText.textContent = strings.verifyBanner;
-    el.verifyBanner.classList.toggle("is-hidden", !doc.requiere_verificacion);
-
-    el.emptyDocBox.classList.toggle("is-hidden", !isUnreadableOtro);
-    el.resultActions.classList.toggle("is-hidden", isUnreadableOtro);
-    el.progressBox.classList.toggle("is-hidden", isUnreadableOtro);
-    el.stepsList.classList.toggle("is-hidden", isUnreadableOtro);
-
-    el.listenBtnLabel.textContent = strings.listen;
-    el.translateBtnLabel.textContent =
-      state.activeDocLang === "es" ? strings.translateToEn : strings.translateToEs;
+    el.btnWhatsapp.href = buildWhatsAppHref(view);
 
     const total = pasos.length;
-    const doneCount = [...doneSet].filter((idx) => idx >= 0 && idx < total).length;
+    const doneCount = [...doneSet].filter((i) => i >= 0 && i < total).length;
     const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-    el.progressText.textContent = strings.progressText(doneCount, total);
+    const firstPending = pasos.findIndex((_, i) => !doneSet.has(i));
+    const displayNum = firstPending >= 0 ? firstPending + 1 : total;
+
+    el.docProgressWrap.classList.toggle("is-hidden", isOtroEmpty);
+    el.audioCard.classList.toggle("is-hidden", isOtroEmpty);
+    el.viewModeSwitch.classList.toggle("is-hidden", isOtroEmpty);
+    el.otroFallback.classList.toggle("is-hidden", !isOtroEmpty);
+
+    el.progressLabel.textContent = s.stepProgress(displayNum, total);
+    el.progressPct.textContent = `${pct}%`;
     el.progressFill.style.width = `${pct}%`;
     el.progressTrack.setAttribute("aria-valuenow", String(pct));
+    el.celebrationCard.classList.toggle("is-hidden", !(total > 0 && doneCount === total));
+
+    el.btnAudioSpeed.textContent = state.slowAudio ? s.speedNormal : s.speedSlow;
+    el.btnAudioSpeed.setAttribute("aria-pressed", String(state.slowAudio));
+    el.translateLabel.textContent = s.translate;
+
+    el.verifyBannerText.textContent = s.verifyBanner;
+    el.verifyBanner.classList.toggle("is-hidden", !doc.requiere_verificacion);
+
+    const isFocus = state.stepMode === "focus" && !isOtroEmpty && pasos.length > 0;
+    el.tabList.classList.toggle("is-active", !isFocus);
+    el.tabFocus.classList.toggle("is-active", isFocus);
+    el.tabList.setAttribute("aria-selected", String(!isFocus));
+    el.tabFocus.setAttribute("aria-selected", String(isFocus));
+
+    el.focusContainer.classList.toggle("is-hidden", !isFocus);
+    el.stepsList.classList.toggle("is-hidden", isOtroEmpty || isFocus);
+
+    if (isFocus) {
+      renderFocusCard(pasos, doneSet);
+    }
 
     el.stepsList.innerHTML = "";
     pasos.forEach((stepText, idx) => {
       const isDone = doneSet.has(idx);
-      const isWarning = String(stepText).trim().startsWith("⚠️");
+      const isActive = !isDone && idx === firstPending;
+      const isAlert = String(stepText).trim().startsWith("⚠️");
 
       const li = document.createElement("li");
       li.className = "step-card";
-      if (isWarning) li.classList.add("step-card--warning");
       if (isDone) li.classList.add("is-done");
+      else if (isAlert) li.classList.add("is-alert");
+      else if (isActive) li.classList.add("is-active");
 
-      const label = document.createElement("label");
-      label.className = "step-label";
-      label.setAttribute("for", `step-checkbox-${idx}`);
+      const main = document.createElement("div");
+      main.className = "step-main";
 
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.id = `step-checkbox-${idx}`;
-      checkbox.className = "step-checkbox";
-      checkbox.checked = isDone;
-      checkbox.addEventListener("change", () => toggleStep(idx));
+      const num = document.createElement("span");
+      num.className = "step-num";
+      num.textContent = isAlert ? "⚠️" : String(idx + 1);
 
       const body = document.createElement("div");
       body.className = "step-body";
 
-      const num = document.createElement("span");
-      num.className = "step-number";
-      num.textContent = docStrings.stepLabel(idx + 1);
+      if (isDone) {
+        const badge = document.createElement("span");
+        badge.className = "step-badge";
+        badge.textContent = s.doneBadge;
+        body.appendChild(badge);
+      }
 
-      const text = document.createElement("span");
-      text.className = "step-text";
-      text.textContent = stepText;
+      const p = document.createElement("p");
+      p.className = "step-text";
+      p.textContent = stepText;
+      body.appendChild(p);
 
-      body.appendChild(num);
-      body.appendChild(text);
-      label.appendChild(checkbox);
-      label.appendChild(body);
-      li.appendChild(label);
+      const speakBtn = document.createElement("button");
+      speakBtn.type = "button";
+      speakBtn.className = "speak-mini-btn no-print";
+      speakBtn.textContent = s.speakStep;
+      speakBtn.addEventListener("click", () => speakSingleStep(stepText));
+      body.appendChild(speakBtn);
+
+      main.appendChild(num);
+      main.appendChild(body);
+
+      const checkBtn = document.createElement("button");
+      checkBtn.type = "button";
+      checkBtn.className = "step-check-btn";
+      checkBtn.setAttribute(
+        "aria-label",
+        isDone ? `${s.doneBadge} ${idx + 1}` : `Marcar paso ${idx + 1} como completado`
+      );
+      checkBtn.setAttribute("aria-pressed", String(isDone));
+      checkBtn.textContent = "✓";
+      checkBtn.addEventListener("click", () => toggleStep(idx));
+
+      li.appendChild(main);
+      li.appendChild(checkBtn);
       el.stepsList.appendChild(li);
     });
 
     const aviso = view.aviso || "";
-    const hasAlarm = aviso.includes("Señales de alarma") || aviso.includes("Warning signs");
-    el.avisoHeading.textContent = strings.avisoTitle;
+    el.avisoHeading.textContent = s.avisoHeading;
     el.avisoText.textContent = aviso;
-    el.avisoBox.classList.toggle("is-hidden", !aviso);
-    el.avisoBox.classList.toggle("aviso-box--alarm", hasAlarm);
+    el.avisoCard.classList.toggle("is-hidden", !aviso);
   }
 
-  async function toggleStep(stepIndex) {
+  async function toggleStep(idx) {
     const doc = state.currentDoc;
     if (!doc) return;
-    hideError();
 
-    const strings = t();
     const prev = [...(doc.pasos_completados || [])];
     const nextSet = new Set(prev);
-    if (nextSet.has(stepIndex)) {
-      nextSet.delete(stepIndex);
-    } else {
-      nextSet.add(stepIndex);
-    }
+    if (nextSet.has(idx)) nextSet.delete(idx);
+    else nextSet.add(idx);
     const next = [...nextSet].sort((a, b) => a - b);
 
     doc.pasos_completados = next;
     renderResult();
-    el.progressSync.textContent = strings.saving;
 
     try {
       const updated = await requestApi(
@@ -488,43 +1129,43 @@
         { pasos_completados: next }
       );
       doc.pasos_completados = updated.pasos_completados || next;
-      el.progressSync.textContent = updated.progreso
-        ? `${strings.saved} (${updated.progreso})`
-        : strings.saved;
       renderResult();
-      loadDocumentsHistory();
+      loadDocuments();
     } catch (err) {
       doc.pasos_completados = prev;
-      el.progressSync.textContent = "";
       renderResult();
-      showError(err.message);
+      showToast(err.message, true);
     }
   }
 
-  function playAudioUrl(url) {
-    el.audioStatus.textContent = t().audioReady;
-    el.audioWrap.classList.remove("is-hidden");
-    el.audioPlayer.src = url;
-    el.audioPlayer.play().catch(() => {
-      // Browser may block autoplay; native controls stay visible.
-    });
-  }
-
-  async function handleListen() {
+  async function handleAudioPlayPause() {
     const doc = state.currentDoc;
     if (!doc) return;
-    hideError();
 
-    const strings = t();
-    const cacheKey = `${doc.doc_id}:${state.activeDocLang}`;
-    if (state.audioCache[cacheKey]) {
-      playAudioUrl(state.audioCache[cacheKey]);
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    if (el.audioPlayer.src && !el.audioPlayer.paused) {
+      el.audioPlayer.pause();
+      return;
+    }
+    if (el.audioPlayer.src && el.audioPlayer.paused) {
+      el.audioPlayer.playbackRate = state.slowAudio ? 0.8 : 1.0;
+      el.audioPlayer.play().catch(() => {});
       return;
     }
 
-    el.btnListen.disabled = true;
-    el.listenBtnLabel.textContent = strings.listenLoading;
+    const cacheKey = `${doc.doc_id}:${state.activeDocLang}`;
+    if (state.audioCache[cacheKey]) {
+      el.audioPlayer.src = state.audioCache[cacheKey];
+      el.audioPlayer.playbackRate = state.slowAudio ? 0.8 : 1.0;
+      el.audioPlayer.play().catch(() => {});
+      return;
+    }
 
+    el.btnAudioPlay.disabled = true;
+    el.audioSubtitle.textContent = t().audioLoading;
     try {
       const body = { session_id: state.sessionId, doc_id: doc.doc_id };
       if (state.activeDocLang !== (doc.idioma || "es")) {
@@ -532,31 +1173,31 @@
       }
       const res = await requestApi("POST", "/audio", body);
       state.audioCache[cacheKey] = res.audio_url;
-      playAudioUrl(res.audio_url);
+      el.audioPlayer.src = res.audio_url;
+      el.audioPlayer.playbackRate = state.slowAudio ? 0.8 : 1.0;
+      await el.audioPlayer.play();
     } catch (err) {
-      showError(err.message);
+      el.audioSubtitle.textContent = t().audioSub;
+      showToast(err.message, true);
     } finally {
-      el.btnListen.disabled = false;
-      el.listenBtnLabel.textContent = t().listen;
+      el.btnAudioPlay.disabled = false;
     }
   }
 
   async function handleTranslate() {
     const doc = state.currentDoc;
     if (!doc) return;
-    hideError();
 
     const targetLang = state.activeDocLang === "es" ? "en" : "es";
     if (state.translations[targetLang]) {
       state.activeDocLang = targetLang;
-      el.audioWrap.classList.add("is-hidden");
+      stopAudioAndSpeech();
       renderResult();
       return;
     }
 
     el.btnTranslate.disabled = true;
-    el.translateBtnLabel.textContent = t().translating;
-
+    el.translateLabel.textContent = t().translating;
     try {
       const res = await requestApi("POST", "/traducir", {
         session_id: state.sessionId,
@@ -570,174 +1211,387 @@
         aviso: res.aviso || "",
       };
       state.activeDocLang = targetLang;
-      el.audioWrap.classList.add("is-hidden");
+      stopAudioAndSpeech();
       renderResult();
     } catch (err) {
-      showError(err.message);
+      showToast(err.message, true);
       renderResult();
     } finally {
       el.btnTranslate.disabled = false;
     }
   }
 
-  async function handleViewPhoto() {
-    const doc = state.currentDoc;
-    if (!doc) return;
-    hideError();
-    el.btnViewPhoto.disabled = true;
-
-    try {
-      const fullDoc = await requestApi(
-        "GET",
-        `/documentos/${encodeURIComponent(doc.doc_id)}?session_id=${encodeURIComponent(state.sessionId)}`
-      );
-      if (!fullDoc.imagen_url) {
-        throw new Error(t().errors.generic);
-      }
-      el.modalImage.src = fullDoc.imagen_url;
-      el.photoModal.classList.remove("is-hidden");
-      el.btnCloseModal.focus();
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      el.btnViewPhoto.disabled = false;
-    }
-  }
-
-  function closePhotoModal() {
-    el.photoModal.classList.add("is-hidden");
-    el.modalImage.removeAttribute("src");
-  }
-
-  function formatDate(isoString) {
-    if (!isoString) return "";
-    const date = new Date(isoString);
-    if (Number.isNaN(date.getTime())) return "";
-    return date.toLocaleDateString(state.uiLang === "en" ? "en-US" : "es-419", {
+  function formatDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString(state.uiLang === "en" ? "en-US" : "es-419", {
       day: "2-digit",
       month: "short",
-      year: "numeric",
     });
   }
 
-  async function loadDocumentsHistory() {
-    const strings = t();
-    el.historyStatus.textContent = strings.loadingDocs;
-    el.historyStatus.classList.remove("is-hidden");
+  function renderDocsList() {
+    const s = t();
+    el.docsGrid.innerHTML = "";
+    if (state.allDocs.length === 0) {
+      el.docsEmptyMsg.textContent = s.noDocs;
+      el.docsEmptyMsg.classList.remove("is-hidden");
+      return;
+    }
 
+    const q = state.searchQuery.trim().toLowerCase();
+    const filtered = state.allDocs.filter((doc) => {
+      const total = Array.isArray(doc.pasos) ? doc.pasos.length : 0;
+      const done = Array.isArray(doc.pasos_completados) ? doc.pasos_completados.length : 0;
+      if (state.filterType === "pending" && total > 0 && done >= total) return false;
+      if (["salud", "tramite", "formulario"].includes(state.filterType) && doc.categoria !== state.filterType) {
+        return false;
+      }
+      if (q) {
+        const hay = `${doc.tipo_documento || ""} ${doc.resumen || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      el.docsEmptyMsg.textContent = s.noMatches;
+      el.docsEmptyMsg.classList.remove("is-hidden");
+      return;
+    }
+
+    el.docsEmptyMsg.classList.add("is-hidden");
+    filtered.forEach((doc) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "doc-tile-btn";
+
+      const catText = s.categories[doc.categoria] || s.categories.otro;
+      const [catIcon, ...catLabelParts] = catText.split(" ");
+
+      const left = document.createElement("span");
+      left.className = "doc-tile-left";
+
+      const ico = document.createElement("span");
+      ico.className = "doc-tile-ico";
+      ico.setAttribute("aria-hidden", "true");
+      ico.textContent = catIcon;
+
+      const meta = document.createElement("span");
+      meta.className = "doc-tile-meta";
+
+      const title = document.createElement("span");
+      title.className = "doc-tile-title";
+      title.textContent = doc.tipo_documento || catLabelParts.join(" ");
+
+      const sub = document.createElement("span");
+      sub.className = "doc-tile-sub";
+      sub.textContent = [formatDate(doc.creado_en), catLabelParts.join(" ")].filter(Boolean).join(" · ");
+
+      meta.appendChild(title);
+      meta.appendChild(sub);
+      left.appendChild(ico);
+      left.appendChild(meta);
+
+      const total = Array.isArray(doc.pasos) ? doc.pasos.length : 0;
+      const done = Array.isArray(doc.pasos_completados) ? doc.pasos_completados.length : 0;
+      const isDone = total > 0 && done >= total;
+
+      const pill = document.createElement("span");
+      pill.className = `doc-tile-pill${isDone ? " is-done" : ""}`;
+      pill.textContent = isDone
+        ? `✓ ${s.recentDone}`
+        : total > 0
+          ? s.recentProgress(done, total)
+          : catLabelParts.join(" ");
+
+      btn.appendChild(left);
+      btn.appendChild(pill);
+      btn.addEventListener("click", () => openDocumentResult(doc));
+
+      li.appendChild(btn);
+      el.docsGrid.appendChild(li);
+    });
+  }
+
+  async function loadDocuments() {
+    el.docsEmptyMsg.textContent = t().loadingDocs;
+    el.docsEmptyMsg.classList.remove("is-hidden");
     try {
       const res = await requestApi(
         "GET",
         `/documentos?session_id=${encodeURIComponent(state.sessionId)}`
       );
-      const docs = Array.isArray(res.documentos) ? res.documentos : [];
-      el.historyList.innerHTML = "";
-
-      if (docs.length === 0) {
-        el.historyStatus.textContent = strings.noDocs;
-        el.historyStatus.classList.remove("is-hidden");
-        return;
-      }
-
-      el.historyStatus.classList.add("is-hidden");
-      docs.forEach((doc) => {
-        const li = document.createElement("li");
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "history-item-btn";
-
-        const left = document.createElement("span");
-        const title = document.createElement("span");
-        title.className = "history-item-title";
-        const catIcon = (strings.categories[doc.categoria] || strings.categories.otro).split(" ")[0];
-        title.textContent = `${catIcon} ${doc.tipo_documento || strings.categories.otro}`;
-
-        const meta = document.createElement("span");
-        meta.className = "history-item-meta";
-        const total = Array.isArray(doc.pasos) ? doc.pasos.length : 0;
-        const done = Array.isArray(doc.pasos_completados) ? doc.pasos_completados.length : 0;
-        const dateText = formatDate(doc.creado_en);
-        meta.textContent = [dateText, total > 0 ? strings.progressText(done, total) : ""]
-          .filter(Boolean)
-          .join(" · ");
-
-        const arrow = document.createElement("span");
-        arrow.className = "history-arrow";
-        arrow.setAttribute("aria-hidden", "true");
-        arrow.textContent = "→";
-
-        left.appendChild(title);
-        left.appendChild(meta);
-        btn.appendChild(left);
-        btn.appendChild(arrow);
-        btn.addEventListener("click", () => {
-          hideError();
-          openDocumentResult(doc);
-        });
-
-        li.appendChild(btn);
-        el.historyList.appendChild(li);
-      });
+      state.allDocs = Array.isArray(res.documentos) ? res.documentos : [];
+      renderDocsList();
     } catch (err) {
-      el.historyStatus.classList.add("is-hidden");
-      showError(err.message);
+      el.docsEmptyMsg.classList.add("is-hidden");
+      showToast(err.message, true);
     }
   }
 
+  function updateSessionShareLink() {
+    el.syncLinkInput.value = `${window.location.origin}${window.location.pathname}?session=${encodeURIComponent(state.sessionId)}`;
+  }
+
+  function openModal(id) {
+    const modal = document.getElementById(id);
+    if (modal) modal.classList.remove("is-hidden");
+    if (id === "settings-modal") updateSessionShareLink();
+  }
+
+  function closeModal(id) {
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.classList.add("is-hidden");
+    if (id === "webcam-modal") {
+      stopWebcam();
+      state.webcamBlob = null;
+    }
+  }
+
+  function setLanguage(lang) {
+    state.uiLang = lang === "en" ? "en" : "es";
+    localStorage.setItem(STORAGE_LANG, state.uiLang);
+    applyUiLanguage();
+  }
+
+  function setTheme(theme) {
+    state.theme = theme === "dark" ? "dark" : "light";
+    localStorage.setItem(STORAGE_THEME, state.theme);
+    applyTheme();
+  }
+
+  function setTextSize(size) {
+    state.textSize = SIZE_ORDER.includes(size) ? size : "normal";
+    localStorage.setItem(STORAGE_SIZE, state.textSize);
+    applyTextSize();
+  }
+
+  function goHome() {
+    stopAudioAndSpeech();
+    showView("home");
+    loadDocuments();
+  }
+
   function bindEvents() {
-    el.btnCloseError.addEventListener("click", hideError);
+    el.btnBrandHome.addEventListener("click", goHome);
+    el.deskNavHome.addEventListener("click", goHome);
+    el.mobNavHome.addEventListener("click", goHome);
+    el.btnBackHome.addEventListener("click", goHome);
+    el.btnNewDoc.addEventListener("click", goHome);
 
-    el.langButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const nextLang = btn.dataset.lang === "en" ? "en" : "es";
-        state.uiLang = nextLang;
-        localStorage.setItem(STORAGE_LANG, nextLang);
-        applyUiLanguage();
-        loadDocumentsHistory();
-      });
+    el.deskNavHelp.addEventListener("click", () => openModal("help-modal"));
+    el.mobNavHelp.addEventListener("click", () => openModal("help-modal"));
+    el.btnSettingsTop.addEventListener("click", () => openModal("settings-modal"));
+    el.mobNavSettings.addEventListener("click", () => openModal("settings-modal"));
+
+    el.btnTextSize.addEventListener("click", () => {
+      const next = SIZE_ORDER[(SIZE_ORDER.indexOf(state.textSize) + 1) % SIZE_ORDER.length];
+      setTextSize(next);
     });
+    el.btnTheme.addEventListener("click", () => setTheme(state.theme === "light" ? "dark" : "light"));
+    el.btnLang.addEventListener("click", () => setLanguage(state.uiLang === "es" ? "en" : "es"));
 
-    el.btnUploadPhoto.addEventListener("keydown", (e) => {
+    el.btnCamera.addEventListener("click", openCameraFlow);
+    el.btnGallery.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        el.fileInput.click();
+        el.galleryInput.click();
       }
     });
 
-    el.fileInput.addEventListener("change", (e) => {
-      handlePhotoSelected(e.target.files && e.target.files[0]);
+    el.cameraInput.addEventListener("change", (e) => processImageBlob(e.target.files?.[0]));
+    el.galleryInput.addEventListener("change", (e) => processImageBlob(e.target.files?.[0]));
+
+    el.btnWebcamSnap.addEventListener("click", snapWebcam);
+    el.btnWebcamRetake.addEventListener("click", () => {
+      state.webcamBlob = null;
+      el.webcamPreview.classList.add("is-hidden");
+      el.webcamVideo.classList.remove("is-hidden");
+      el.webcamGuide.classList.remove("is-hidden");
+      el.webcamConfirmRow.classList.add("is-hidden");
+      el.btnWebcamSnap.classList.remove("is-hidden");
+    });
+    el.btnWebcamAnalyze.addEventListener("click", () => {
+      const blob = state.webcamBlob;
+      closeModal("webcam-modal");
+      if (blob) processImageBlob(blob);
+    });
+    el.btnWebcamFile.addEventListener("click", () => {
+      closeModal("webcam-modal");
+      el.galleryInput.click();
     });
 
-    el.btnRefreshDocs.addEventListener("click", () => {
-      hideError();
-      loadDocumentsHistory();
+    el.dropPasteZone.addEventListener("click", () => el.galleryInput.click());
+    el.dropPasteZone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        el.galleryInput.click();
+      }
+    });
+    el.dropPasteZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      el.dropPasteZone.classList.add("is-dragover");
+    });
+    el.dropPasteZone.addEventListener("dragleave", () => el.dropPasteZone.classList.remove("is-dragover"));
+    el.dropPasteZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.dropPasteZone.classList.remove("is-dragover");
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith("image/")) processImageBlob(file);
     });
 
-    el.btnNewDoc.addEventListener("click", () => {
-      hideError();
-      showView("home");
-      loadDocumentsHistory();
+    window.addEventListener("paste", (e) => {
+      if (state.activeView !== "home") return;
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find((i) => i.type.startsWith("image/"));
+      if (imgItem) {
+        e.preventDefault();
+        processImageBlob(imgItem.getAsFile());
+      }
     });
 
-    el.btnRetryPhoto.addEventListener("click", () => {
-      hideError();
-      el.fileInput.click();
+    el.btnRefresh.addEventListener("click", loadDocuments);
+    el.docsSearch.addEventListener("input", (e) => {
+      state.searchQuery = e.target.value || "";
+      renderDocsList();
+    });
+    el.filterChips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        state.filterType = chip.dataset.filter;
+        el.filterChips.forEach((c) => {
+          const active = c === chip;
+          c.classList.toggle("is-active", active);
+          c.setAttribute("aria-pressed", String(active));
+        });
+        renderDocsList();
+      });
     });
 
-    el.btnListen.addEventListener("click", handleListen);
+    el.btnViewPhotoMob.addEventListener("click", () => openModal("photo-modal"));
+    document.querySelectorAll("[data-zoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const z = btn.dataset.zoom;
+        if (z === "in") state.zoom = Math.min(3, Number((state.zoom + 0.3).toFixed(2)));
+        else if (z === "out") state.zoom = Math.max(0.7, Number((state.zoom - 0.3).toFixed(2)));
+        else if (z === "rotate") state.rotation = (state.rotation + 90) % 360;
+        applyViewerState();
+      });
+    });
+    document.querySelectorAll("[data-enhance]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.enhanced = !state.enhanced;
+        applyViewerState();
+      });
+    });
+
+    el.tabList.addEventListener("click", () => {
+      state.stepMode = "list";
+      renderResult();
+    });
+    el.tabFocus.addEventListener("click", () => {
+      state.stepMode = "focus";
+      renderResult();
+    });
+
+    el.btnRetryPhoto.addEventListener("click", () => el.galleryInput.click());
+    el.btnAudioPlay.addEventListener("click", handleAudioPlayPause);
+    el.btnAudioSpeed.addEventListener("click", () => {
+      state.slowAudio = !state.slowAudio;
+      el.audioPlayer.playbackRate = state.slowAudio ? 0.8 : 1.0;
+      el.btnAudioSpeed.textContent = state.slowAudio ? t().speedNormal : t().speedSlow;
+      el.btnAudioSpeed.setAttribute("aria-pressed", String(state.slowAudio));
+    });
+
+    el.audioPlayer.addEventListener("play", () => {
+      el.audioPlayIcon.textContent = "❚❚";
+      el.audioSubtitle.textContent = t().audioPlaying;
+      el.audioEq.classList.add("is-playing");
+    });
+    el.audioPlayer.addEventListener("pause", () => {
+      el.audioPlayIcon.textContent = "▶";
+      el.audioSubtitle.textContent = el.audioPlayer.ended ? t().audioSub : t().audioPaused;
+      el.audioEq.classList.remove("is-playing");
+    });
+    el.audioPlayer.addEventListener("ended", () => {
+      el.audioPlayIcon.textContent = "▶";
+      el.audioSubtitle.textContent = t().audioSub;
+      el.audioEq.classList.remove("is-playing");
+    });
+    el.audioPlayer.addEventListener("timeupdate", () => {
+      const cur = el.audioPlayer.currentTime || 0;
+      const dur = el.audioPlayer.duration || 0;
+      el.audioTime.textContent = `${formatAudioTime(cur)} / ${formatAudioTime(dur)}`;
+      el.audioProgressFill.style.width = dur > 0 ? `${Math.min(100, (cur / dur) * 100)}%` : "0%";
+    });
+    el.audioPlayer.addEventListener("loadedmetadata", () => {
+      const dur = el.audioPlayer.duration || 0;
+      el.audioTime.textContent = `0:00 / ${formatAudioTime(dur)}`;
+    });
+
     el.btnTranslate.addEventListener("click", handleTranslate);
-    el.btnViewPhoto.addEventListener("click", handleViewPhoto);
-    el.btnCloseModal.addEventListener("click", closePhotoModal);
-    el.modalBackdrop.addEventListener("click", closePhotoModal);
+    el.btnPrint.addEventListener("click", () => window.print());
+
+    document.querySelectorAll("[data-close]").forEach((node) => {
+      node.addEventListener("click", () => closeModal(node.dataset.close));
+    });
+    document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => setTheme(btn.dataset.setTheme));
+    });
+    document.querySelectorAll("[data-set-size]").forEach((btn) => {
+      btn.addEventListener("click", () => setTextSize(btn.dataset.setSize));
+    });
+    document.querySelectorAll("[data-set-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => setLanguage(btn.dataset.setLang));
+    });
+
+    el.btnCopySession.addEventListener("click", async () => {
+      updateSessionShareLink();
+      try {
+        await navigator.clipboard.writeText(el.syncLinkInput.value);
+      } catch {
+        el.syncLinkInput.select();
+        document.execCommand("copy");
+      }
+      showToast(t().syncCopied);
+    });
+
+    el.btnLoadSession.addEventListener("click", () => {
+      const code = extractSessionCode(el.syncImportInput.value);
+      if (!code) {
+        showToast(t().syncInvalid, true);
+        return;
+      }
+      state.sessionId = code;
+      localStorage.setItem(STORAGE_SESSION, code);
+      updateSessionShareLink();
+      el.syncImportInput.value = "";
+      showToast(t().syncLoaded);
+      loadDocuments();
+    });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !el.photoModal.classList.contains("is-hidden")) {
-        closePhotoModal();
+      if (e.key === "Escape") {
+        ["webcam-modal", "photo-modal", "help-modal", "settings-modal"].forEach(closeModal);
+      } else if (state.activeView === "result" && state.stepMode === "focus") {
+        const pasos = getActiveDocView()?.pasos || [];
+        if (e.key === "ArrowLeft" && state.focusIndex > 0) {
+          state.focusIndex -= 1;
+          renderResult();
+        } else if (e.key === "ArrowRight" && state.focusIndex < pasos.length - 1) {
+          state.focusIndex += 1;
+          renderResult();
+        }
       }
     });
   }
 
+  applyTheme();
+  applyTextSize();
   applyUiLanguage();
   bindEvents();
-  loadDocumentsHistory();
+  loadDocuments();
 })();

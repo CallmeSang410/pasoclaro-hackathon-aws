@@ -1,170 +1,436 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="light" data-size="normal">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PasoClaro</title>
+  <title>ClarIA</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23F7F3EC'/%3E%3Cpath d='M45 36.5A18 18 0 1 1 42.5 17' fill='none' stroke='%23114B8A' stroke-width='5.5' stroke-linecap='round'/%3E%3Cpath d='M41 41l12 12' stroke='%23114B8A' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M18 22h10M18 27h8M18 32h10M18 37h7' stroke='%2394A3B8' stroke-width='2.6' stroke-linecap='round'/%3E%3Crect x='32' y='31' width='3.2' height='7' rx='1.5' fill='%230E7C66'/%3E%3Crect x='37' y='26' width='3.2' height='12' rx='1.5' fill='%230E7C66'/%3E%3Crect x='42' y='21' width='3.2' height='17' rx='1.5' fill='%230E7C66'/%3E%3Cpath d='M49 9l1.8 4.2L55 15l-4.2 1.8L49 21l-1.8-4.2L43 15l4.2-1.8z' fill='%23E69F00'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content" id="skip-link">Ir al contenido principal</a>
 
-  <main id="main-content" class="app-shell">
-    <div id="error-banner" class="error-banner is-hidden" role="alert" aria-live="assertive">
-      <p id="error-text" class="error-text"></p>
-      <button type="button" id="btn-close-error" class="error-close" aria-label="Cerrar aviso de error">✕</button>
+  <!-- CABECERA FIJA CON GLASSMORPHISM -->
+  <header class="site-header no-print">
+    <div class="header-inner">
+      <div class="header-left">
+        <button type="button" id="btn-brand-home" class="brand-btn" aria-label="Ir al inicio de ClarIA">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle class="logo-ring-bg" cx="32" cy="32" r="30" />
+              <path class="logo-lens" d="M44.5 36.5A17.5 17.5 0 1 1 42 17" stroke-width="5.2" stroke-linecap="round" />
+              <path class="logo-lens" d="M40.5 40.5L52 52" stroke-width="5.6" stroke-linecap="round" />
+              <path class="logo-lines" d="M18 22.5H28.5M18 27.5H26.5M18 32.5H28.5M18 37.5H25.5" stroke-width="2.6" stroke-linecap="round" />
+              <rect class="logo-bars" x="32" y="31.5" width="3.2" height="7" rx="1.6" />
+              <rect class="logo-bars" x="37" y="26.5" width="3.2" height="12" rx="1.6" />
+              <rect class="logo-bars" x="42" y="21.5" width="3.2" height="17" rx="1.6" />
+              <path class="logo-spark" d="M49.5 8.5L51.3 12.7L55.5 14.5L51.3 16.3L49.5 20.5L47.7 16.3L43.5 14.5L47.7 12.7Z" />
+            </svg>
+          </span>
+          <span class="brand-name">ClarIA</span>
+        </button>
+
+        <nav class="desktop-links" aria-label="Navegación principal">
+          <button type="button" id="desk-nav-home" class="header-nav-link is-active" aria-current="page">Inicio</button>
+          <button type="button" id="desk-nav-help" class="header-nav-link">Ayuda</button>
+        </nav>
+      </div>
+
+      <div class="header-controls" role="group" aria-label="Controles rápidos">
+        <button type="button" id="btn-text-size" class="ctrl-pill" aria-label="Cambiar tamaño de letra">A+</button>
+        <button type="button" id="btn-theme" class="ctrl-pill" aria-label="Cambiar modo claro u oscuro" aria-pressed="false">🌙</button>
+        <button type="button" id="btn-lang" class="ctrl-pill" aria-label="Cambiar idioma">ES</button>
+        <button type="button" id="btn-settings-top" class="ctrl-pill" aria-label="Abrir ajustes">⚙️</button>
+      </div>
     </div>
+  </header>
+
+  <main id="main-content" class="page-main">
+    <!-- Toast de notificaciones (reemplaza alert()) -->
+    <div id="toast-region" class="toast-region no-print" aria-live="polite" aria-atomic="true"></div>
 
     <!-- PANTALLA 1: INICIO -->
-    <section id="view-home" class="view" aria-labelledby="home-title">
-      <header class="hero-card">
-        <div class="hero-top">
-          <div class="brand-row">
-            <span class="brand-badge" aria-hidden="true">PC</span>
-            <h1 id="home-title" class="app-title">PasoClaro</h1>
-          </div>
-
-          <div class="lang-switch" role="group" aria-label="Idioma de la aplicación" id="lang-group">
-            <button type="button" class="lang-btn is-active" data-lang="es" aria-pressed="true">Español</button>
-            <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">English</button>
-          </div>
-        </div>
-
-        <p id="home-subtitle" class="hero-subtitle">
-          Sube una foto de tu receta, recibo, trámite o formulario y te lo explico paso a paso
+    <section id="view-home" class="view home-wrap" aria-labelledby="home-heading">
+      <div class="home-hero">
+        <h1 id="home-heading" class="home-title">¿Qué documento quieres entender hoy?</h1>
+        <p id="home-subtitle" class="home-subtitle">
+          Fotografía, sube o pega cualquier receta, recibo, carta o trámite y te lo explico paso a paso.
         </p>
+      </div>
 
-        <input
-          id="file-input"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          class="sr-only"
-        >
-        <label
-          for="file-input"
-          id="btn-upload-photo"
-          class="btn btn-primary btn-hero"
-          role="button"
-          tabindex="0"
-          aria-describedby="home-subtitle"
-        >
-          <span class="btn-icon" aria-hidden="true">📷</span>
-          <span id="upload-btn-label">Tomar o subir foto</span>
+      <input id="camera-input" type="file" accept="image/*" capture="environment" class="sr-only">
+      <input id="gallery-input" type="file" accept="image/*" class="sr-only">
+
+      <div class="capture-grid">
+        <button type="button" id="btn-camera" class="capture-card capture-camera">
+          <span class="capture-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </span>
+          <span id="camera-title" class="capture-title">Usar cámara</span>
+          <span id="camera-sub" class="capture-sub">Fotografiar papel</span>
+        </button>
+
+        <label for="gallery-input" id="btn-gallery" class="capture-card capture-gallery" role="button" tabindex="0">
+          <span class="capture-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+          </span>
+          <span id="gallery-title" class="capture-title">Subir imagen</span>
+          <span id="gallery-sub" class="capture-sub">Galería o captura</span>
         </label>
-      </header>
+      </div>
 
-      <section class="history-section" aria-labelledby="history-heading">
-        <div class="section-head">
-          <h2 id="history-heading" class="section-heading">Mis documentos</h2>
-          <button type="button" id="btn-refresh-docs" class="btn btn-ghost" aria-label="Actualizar lista de documentos">
+      <div id="drop-paste-zone" class="drop-zone" tabindex="0" aria-label="Arrastrar imagen o pegar con Ctrl más V">
+        <span aria-hidden="true">📋</span>
+        <p id="drop-paste-text" class="drop-text">
+          O arrastra una imagen aquí / pega una captura con <kbd>Ctrl</kbd> + <kbd>V</kbd>
+        </p>
+      </div>
+
+      <section class="docs-section" aria-labelledby="docs-heading">
+        <div class="docs-header">
+          <h2 id="docs-heading" class="section-title">Mis documentos</h2>
+          <button type="button" id="btn-refresh" class="ghost-pill" aria-label="Actualizar mis documentos">
             ↻ <span id="refresh-label">Actualizar</span>
           </button>
         </div>
 
-        <p id="history-status" class="muted-note is-hidden" role="status"></p>
-        <ul id="history-list" class="history-list"></ul>
+        <div class="docs-toolbar">
+          <label for="docs-search" class="sr-only" id="search-sr-label">Buscar documento</label>
+          <input id="docs-search" type="search" class="search-field" placeholder="Buscar por nombre o resumen..." autocomplete="off">
+          <div class="chips-row" role="group" aria-label="Filtrar por categoría" id="filter-chips">
+            <button type="button" class="chip-btn is-active" data-filter="all" aria-pressed="true">Todos</button>
+            <button type="button" class="chip-btn" data-filter="pending" aria-pressed="false">Pendientes</button>
+            <button type="button" class="chip-btn" data-filter="salud" aria-pressed="false">Salud</button>
+            <button type="button" class="chip-btn" data-filter="tramite" aria-pressed="false">Trámite</button>
+            <button type="button" class="chip-btn" data-filter="formulario" aria-pressed="false">Formulario</button>
+          </div>
+        </div>
+
+        <p id="docs-empty-msg" class="empty-docs is-hidden" role="status"></p>
+        <ul id="docs-grid" class="docs-grid"></ul>
       </section>
     </section>
 
-    <!-- PANTALLA 2: CARGANDO -->
-    <section id="view-loading" class="view is-hidden" aria-live="polite" aria-busy="true">
-      <div class="loading-card">
-        <div class="loader-ring" aria-hidden="true"></div>
-        <h2 id="loading-title" class="loading-title">Leyendo tu documento...</h2>
-        <p id="loading-subtitle" class="loading-subtitle">Esto tarda entre 5 y 20 segundos. Espera un momento.</p>
+    <!-- PANTALLA 2: ESCANEO INTELIGENTE ("WOW") -->
+    <section id="view-scanning" class="view scan-wrap is-hidden no-print" aria-live="polite" aria-busy="true">
+      <div class="scan-card">
+        <div class="scan-frame">
+          <img id="scan-thumb" src="" alt="Miniatura del documento escaneándose" class="scan-thumb">
+          <div class="scan-laser" aria-hidden="true"></div>
+        </div>
+
+        <h2 id="scan-heading" class="scan-heading">Analizando tu documento...</h2>
+
+        <ol class="scan-steps" id="scan-steps-list">
+          <li class="scan-step is-current" data-scan-step="0">
+            <span class="scan-dot" aria-hidden="true"></span>
+            <span id="scan-step-0">1. Mejorando nitidez de la foto</span>
+          </li>
+          <li class="scan-step" data-scan-step="1">
+            <span class="scan-dot" aria-hidden="true"></span>
+            <span id="scan-step-1">2. Leyendo y reconstruyendo texto con IA</span>
+          </li>
+          <li class="scan-step" data-scan-step="2">
+            <span class="scan-dot" aria-hidden="true"></span>
+            <span id="scan-step-2">3. Creando tus pasos claros</span>
+          </li>
+        </ol>
       </div>
     </section>
 
     <!-- PANTALLA 3: RESULTADO -->
-    <section id="view-result" class="view is-hidden" aria-labelledby="result-title">
-      <div class="result-topbar">
-        <button type="button" id="btn-new-doc" class="btn btn-secondary">
-          ← <span id="new-doc-label">Nuevo documento</span>
-        </button>
-        <button type="button" id="btn-view-photo" class="btn btn-ghost">
-          🖼️ <span id="view-photo-label">Ver foto</span>
-        </button>
-      </div>
+    <section id="view-result" class="view result-wrap is-hidden" aria-labelledby="result-title">
+      <div class="result-grid">
+        <!-- COLUMNA IZQUIERDA STICKY EN PC: AUDIO + VISOR -->
+        <aside class="result-sidebar no-print">
+          <!-- Reproductor de Audio (Amazon Polly) -->
+          <section id="audio-card" class="audio-card" aria-label="Escuchar documento en voz alta">
+            <div class="audio-top">
+              <button type="button" id="btn-audio-play" class="audio-play-btn" aria-label="Escuchar en voz alta">
+                <span id="audio-play-icon" aria-hidden="true">▶</span>
+              </button>
 
-      <article class="result-card">
-        <div class="result-meta">
-          <span id="result-category" class="category-pill">💊 Salud</span>
-          <span id="result-lang-pill" class="lang-pill">Español</span>
-        </div>
+              <div class="audio-meta">
+                <p id="audio-title" class="audio-title">Escuchar en voz alta</p>
+                <p id="audio-subtitle" class="audio-sub">Voz clara y pausada</p>
+              </div>
 
-        <h2 id="result-title" class="result-title">Documento</h2>
-        <p id="result-summary" class="result-summary"></p>
+              <button type="button" id="btn-audio-speed" class="audio-speed-btn" aria-pressed="false">
+                Lento 0.8x
+              </button>
+            </div>
 
-        <!-- Banner amarillo de verificación si requiere_verificacion es true -->
-        <div id="verify-banner" class="verify-banner is-hidden" role="note">
-          <span class="verify-icon" aria-hidden="true">⚠️</span>
-          <p id="verify-text" class="verify-text">
-            Parte del documento no se lee bien. Revisa los pasos marcados con ⚠️
-          </p>
-        </div>
+            <div class="audio-bar-row">
+              <div class="audio-progress-track" aria-hidden="true">
+                <div id="audio-progress-fill" class="audio-progress-fill"></div>
+              </div>
+              <span id="audio-time" class="audio-time">0:00 / 0:00</span>
+            </div>
 
-        <!-- Caso categoria == "otro" y pasos vacío -->
-        <div id="empty-doc-box" class="empty-doc-box is-hidden">
-          <button type="button" id="btn-retry-photo" class="btn btn-primary btn-block">
-            📷 <span id="retry-photo-label">Intentar con otra foto</span>
-          </button>
-        </div>
+            <div id="audio-eq" class="audio-eq" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
 
-        <!-- Acciones principales (Audio + Traducir) -->
-        <div id="result-actions" class="result-actions">
-          <button type="button" id="btn-listen" class="btn btn-primary btn-action">
-            <span id="listen-btn-label">🔊 Escuchar</span>
-          </button>
-          <button type="button" id="btn-translate" class="btn btn-secondary btn-action">
-            <span id="translate-btn-label">🌐 Traducir al inglés</span>
-          </button>
-        </div>
+            <audio id="audio-player" class="sr-only" preload="none"></audio>
+          </section>
 
-        <div id="audio-wrap" class="audio-wrap is-hidden">
-          <p id="audio-status" class="audio-status"></p>
-          <audio id="audio-player" controls preload="none" aria-label="Reproductor de audio del documento"></audio>
-        </div>
-
-        <!-- Barra de progreso -->
-        <div id="progress-box" class="progress-box">
-          <div class="progress-head">
-            <span id="progress-text" class="progress-text">0 de 0 pasos</span>
-            <span id="progress-sync" class="progress-sync" aria-live="polite"></span>
-          </div>
-          <div
-            id="progress-track"
-            class="progress-track"
-            role="progressbar"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="0"
-          >
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-        </div>
-
-        <!-- Tarjetas de pasos -->
-        <ul id="steps-list" class="steps-list"></ul>
-
-        <!-- Recuadro destacado de aviso al final -->
-        <aside id="aviso-box" class="aviso-box" aria-label="Aviso importante">
-          <p id="aviso-heading" class="aviso-heading">Aviso importante</p>
-          <p id="aviso-text" class="aviso-text"></p>
+          <!-- Visor Original (solo columna PC; en celular va en modal) -->
+          <section id="desktop-viewer-card" class="viewer-card" aria-label="Visor de documento original">
+            <div class="viewer-bar">
+              <span id="viewer-heading" class="viewer-heading">Documento original</span>
+              <div class="viewer-tools">
+                <button type="button" class="tool-btn" data-zoom="in" aria-label="Acercar">+</button>
+                <button type="button" class="tool-btn" data-zoom="out" aria-label="Alejar">−</button>
+                <button type="button" class="tool-btn" data-zoom="rotate" aria-label="Rotar 90 grados">↻</button>
+                <button type="button" class="tool-btn tool-btn-wide" id="btn-enhance-desk" data-enhance="toggle" aria-pressed="false">
+                  ✨ <span id="enhance-desk-label">Nitidez</span>
+                </button>
+              </div>
+            </div>
+            <div class="viewer-canvas">
+              <p id="desk-viewer-status" class="viewer-status">Cargando documento...</p>
+              <img id="desk-viewer-img" src="" alt="Foto original del documento" class="viewer-img is-hidden">
+            </div>
+          </section>
         </aside>
-      </article>
+
+        <!-- COLUMNA DERECHA: ENCABEZADO, ACCIONES, PASOS Y AVISO -->
+        <div class="result-content">
+          <div class="print-only-brand">ClarIA</div>
+
+          <header class="card doc-header-card">
+            <div class="doc-nav-row no-print">
+              <button type="button" id="btn-back-home" class="ghost-pill">
+                ← <span id="back-home-label">Inicio</span>
+              </button>
+              <span id="result-category" class="category-pill">💊 Salud</span>
+              <button type="button" id="btn-view-photo-mob" class="ghost-pill mobile-only">
+                👁️ <span id="view-photo-label">Ver foto</span>
+              </button>
+            </div>
+
+            <h1 id="result-title" class="doc-title">Documento</h1>
+            <p id="result-summary" class="doc-summary"></p>
+
+            <div id="doc-progress-wrap" class="doc-progress-wrap no-print">
+              <div class="progress-meta">
+                <span id="progress-label">Paso 0 de 0</span>
+                <span id="progress-pct">0%</span>
+              </div>
+              <div
+                id="progress-track"
+                class="progress-track"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div id="progress-fill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <!-- Logro 100% -->
+            <div id="celebration-card" class="celebration-card is-hidden no-print" role="status">
+              <span aria-hidden="true">🎉</span>
+              <p id="celebration-text" class="celebration-text">¡Listo! Completaste todos los pasos</p>
+            </div>
+
+            <!-- Barra de acciones limpia -->
+            <div class="doc-actions-bar no-print">
+              <button type="button" id="btn-translate" class="btn btn-outline">
+                🌐 <span id="translate-label">Traducir</span>
+              </button>
+              <a id="btn-whatsapp" class="btn btn-outline" href="#" target="_blank" rel="noopener noreferrer">
+                📲 <span id="whatsapp-label">WhatsApp</span>
+              </a>
+              <button type="button" id="btn-print" class="btn btn-outline">
+                🖨️ <span id="print-label">Imprimir</span>
+              </button>
+              <button type="button" id="btn-new-doc" class="btn btn-primary">
+                + <span id="new-doc-label">Nuevo documento</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- Alerta de verificación -->
+          <div id="verify-banner" class="alert-card is-hidden" role="note">
+            <span class="alert-icon" aria-hidden="true">⚠️</span>
+            <p id="verify-banner-text" class="alert-text"></p>
+          </div>
+
+          <!-- Caso categoria === "otro" sin pasos -->
+          <div id="otro-fallback" class="card otro-fallback is-hidden no-print">
+            <button type="button" id="btn-retry-photo" class="btn btn-primary btn-full">
+              📷 <span id="retry-photo-label">Intentar con otra foto</span>
+            </button>
+          </div>
+
+          <!-- Segmented control: Lista completa vs Modo Enfoque -->
+          <div id="view-mode-switch" class="segmented-switch no-print" role="tablist" aria-label="Vista de pasos">
+            <button type="button" id="tab-list" class="seg-tab is-active" role="tab" aria-selected="true">Lista completa</button>
+            <button type="button" id="tab-focus" class="seg-tab" role="tab" aria-selected="false">1 paso a la vez</button>
+          </div>
+
+          <!-- Modo Enfoque -->
+          <div id="focus-container" class="focus-container is-hidden no-print"></div>
+
+          <!-- Lista completa -->
+          <ol id="steps-list" class="steps-list"></ol>
+
+          <!-- Aviso final -->
+          <aside id="aviso-card" class="card aviso-card is-hidden" aria-label="Aviso importante">
+            <p id="aviso-heading" class="aviso-heading">Aviso importante</p>
+            <p id="aviso-text" class="aviso-text"></p>
+          </aside>
+        </div>
+      </div>
     </section>
   </main>
 
-  <!-- Modal accesible para foto original -->
-  <div id="photo-modal" class="modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
-    <div id="modal-backdrop" class="modal-backdrop"></div>
-    <div class="modal-dialog">
+  <!-- BARRA INFERIOR MÓVIL (< 960px) -->
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Navegación inferior">
+    <button type="button" id="mob-nav-home" class="mob-nav-btn is-active" aria-current="page">
+      <span aria-hidden="true">🏠</span>
+      <span id="mob-home-label">Inicio</span>
+    </button>
+    <button type="button" id="mob-nav-help" class="mob-nav-btn">
+      <span aria-hidden="true">❓</span>
+      <span id="mob-help-label">Ayuda</span>
+    </button>
+    <button type="button" id="mob-nav-settings" class="mob-nav-btn">
+      <span aria-hidden="true">⚙️</span>
+      <span id="mob-settings-label">Ajustes</span>
+    </button>
+  </nav>
+
+  <!-- MODAL: WEBCAM EN COMPUTADORA -->
+  <div id="webcam-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="webcam-title">
+    <div class="modal-backdrop" data-close="webcam-modal"></div>
+    <div class="modal-sheet modal-wide">
       <div class="modal-head">
-        <h3 id="modal-heading" class="modal-heading">Foto original</h3>
-        <button type="button" id="btn-close-modal" class="btn btn-secondary">✕ <span id="close-modal-label">Cerrar</span></button>
+        <h3 id="webcam-title" class="modal-title">Usar cámara</h3>
+        <button type="button" class="ctrl-pill" data-close="webcam-modal" aria-label="Cerrar cámara">✕</button>
       </div>
-      <img id="modal-image" src="" alt="Foto original del documento">
+      <p id="webcam-error" class="alert-card is-hidden"></p>
+      <div class="webcam-frame">
+        <video id="webcam-video" autoplay playsinline muted></video>
+        <img id="webcam-preview" src="" alt="Foto capturada" class="is-hidden">
+        <div id="webcam-guide" class="webcam-guide" aria-hidden="true">
+          <span class="guide-corner tl"></span>
+          <span class="guide-corner tr"></span>
+          <span class="guide-corner bl"></span>
+          <span class="guide-corner br"></span>
+        </div>
+      </div>
+      <div class="webcam-footer">
+        <button type="button" id="btn-webcam-snap" class="btn btn-primary btn-full">📸 Tomar foto</button>
+        <div id="webcam-confirm-row" class="webcam-confirm-row is-hidden">
+          <button type="button" id="btn-webcam-retake" class="btn btn-outline">Repetir</button>
+          <button type="button" id="btn-webcam-analyze" class="btn btn-primary">Analizar documento</button>
+        </div>
+        <button type="button" id="btn-webcam-file" class="btn btn-outline btn-full">📁 Elegir archivo desde mi PC</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: VISOR DE FOTO EN CELULAR -->
+  <div id="photo-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="photo-modal-title">
+    <div class="modal-backdrop" data-close="photo-modal"></div>
+    <div class="modal-sheet modal-wide">
+      <div class="modal-head">
+        <h3 id="photo-modal-title" class="modal-title">Documento original</h3>
+        <button type="button" class="ctrl-pill" data-close="photo-modal" aria-label="Cerrar foto">✕</button>
+      </div>
+      <div class="viewer-tools modal-tools">
+        <button type="button" class="tool-btn" data-zoom="in" aria-label="Acercar">+</button>
+        <button type="button" class="tool-btn" data-zoom="out" aria-label="Alejar">−</button>
+        <button type="button" class="tool-btn" data-zoom="rotate" aria-label="Rotar 90 grados">↻</button>
+        <button type="button" class="tool-btn tool-btn-wide" id="btn-enhance-mob" data-enhance="toggle" aria-pressed="false">
+          ✨ <span id="enhance-mob-label">Mejorar nitidez</span>
+        </button>
+      </div>
+      <div class="viewer-canvas viewer-canvas-modal">
+        <p id="mob-viewer-status" class="viewer-status">Cargando documento...</p>
+        <img id="mob-viewer-img" src="" alt="Foto original del documento" class="viewer-img is-hidden">
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AYUDA -->
+  <div id="help-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-backdrop" data-close="help-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="help-title" class="modal-title">¿Cómo usar ClarIA?</h3>
+        <button type="button" class="ctrl-pill" data-close="help-modal" aria-label="Cerrar ayuda">✕</button>
+      </div>
+      <ol id="help-steps" class="help-steps"></ol>
+      <button type="button" class="btn btn-primary btn-full" data-close="help-modal" id="help-close-btn">Entendido</button>
+    </div>
+  </div>
+
+  <!-- MODAL: AJUSTES + RETOMAR SESIÓN -->
+  <div id="settings-modal" class="modal is-hidden no-print" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-backdrop" data-close="settings-modal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="settings-title" class="modal-title">Ajustes</h3>
+        <button type="button" class="ctrl-pill" data-close="settings-modal" aria-label="Cerrar ajustes">✕</button>
+      </div>
+
+      <div class="setting-block">
+        <p id="set-theme-heading" class="setting-label">Apariencia</p>
+        <div class="setting-row">
+          <button type="button" class="setting-opt" data-set-theme="light" id="opt-theme-light">☀️ Claro</button>
+          <button type="button" class="setting-opt" data-set-theme="dark" id="opt-theme-dark">🌙 Oscuro</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <p id="set-size-heading" class="setting-label">Tamaño de letra</p>
+        <div class="setting-row">
+          <button type="button" class="setting-opt" data-set-size="normal" id="opt-size-normal">Normal</button>
+          <button type="button" class="setting-opt" data-set-size="large" id="opt-size-large">Grande</button>
+          <button type="button" class="setting-opt" data-set-size="xlarge" id="opt-size-xlarge">Extra grande</button>
+        </div>
+      </div>
+
+      <div class="setting-block">
+        <p id="set-lang-heading" class="setting-label">Idioma</p>
+        <div class="setting-row">
+          <button type="button" class="setting-opt" data-set-lang="es" id="opt-lang-es">Español</button>
+          <button type="button" class="setting-opt" data-set-lang="en" id="opt-lang-en">English</button>
+        </div>
+      </div>
+
+      <div class="setting-block sync-block">
+        <p id="sync-heading" class="setting-label">Retomar en otro dispositivo</p>
+        <p id="sync-desc" class="sync-desc">Copia tu enlace de sesión para ver este mismo historial en tu celular o computadora:</p>
+        <div class="sync-row">
+          <input id="sync-link-input" type="text" class="sync-input" readonly aria-label="Enlace de sesión">
+          <button type="button" id="btn-copy-session" class="btn btn-outline sync-btn">Copiar enlace</button>
+        </div>
+
+        <label for="sync-import-input" id="sync-import-label" class="sync-desc sync-import-label">¿Traes un código o enlace desde otro dispositivo?</label>
+        <div class="sync-row">
+          <input id="sync-import-input" type="text" class="sync-input" placeholder="Pega aquí el enlace o código...">
+          <button type="button" id="btn-load-session" class="btn btn-primary sync-btn">Cargar</button>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-full" data-close="settings-modal" id="settings-done-btn">Listo</button>
     </div>
   </div>
 

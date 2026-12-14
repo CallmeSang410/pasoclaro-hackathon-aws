@@ -193,22 +193,34 @@ encuentra la persona ese dato", "privado": true o false}],
 al medico de inmediato), escrita con las palabras del documento y sin la accion: solo la condicion"]
 }
 Reglas:
-1. Usa "categoria": "otro" y "pasos": [] SOLO si la imagen no es un documento o no se puede leer; explicalo en "resumen". \
-Todo documento legible de salud, tramite o formulario debe tener pasos.
-2. Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10). \
+1. Usa "categoria": "otro" y "pasos": [] SOLO en casos extremos, unicamente cuando la imagen NO contenga ningun \
+documento ni texto util en absoluto (p. ej. una foto totalmente en negro o un paisaje sin texto); explicalo en \
+"resumen". NUNCA te rindas ni devuelvas "otro" solo porque falten letras, haya sombras, dedos tapando bordes, \
+arrugas, rotacion ligera, texto manuscrito o la foto no sea perfecta.
+2. Lectura profunda de todo el documento: analiza encabezados, sellos, tablas, notas al margen, letras pequenas y \
+texto manuscrito (como recetas medicas), incluso si la imagen esta ligeramente rotada, oscura o con pliegues. \
+Los pasos deben ser acciones claras, concretas y ordenadas (maximo 8; para formularios maximo 10). \
 Incluye un paso por cada medicamento, indicacion, examen, cita, pago, requisito y senal de alarma del documento; \
 no omitas ninguno (si no caben, junta los mas sencillos). Nunca agregues duraciones, montos ni datos que no esten escritos. \
 Un paso de pago dice el monto exacto con su moneda y la fecha limite, tal como aparecen en el documento.
 3. Escribe las frecuencias de los medicamentos de forma explicita y simple, diciendo cuantas veces al dia y luego el \
 intervalo entre parentesis, p. ej. "2 veces al dia (cada 12 horas)", "3 veces al dia (cada 8 horas)", \
 "1 vez al dia (cada 24 horas)"; nunca escribas "una vez cada 12 horas".
-4. NO adivines. Si el documento es manuscrito o algo no se lee con seguridad (sobre todo nombres de medicamentos, \
-dosis, montos, fechas o nombres de instituciones), no lo completes con suposiciones: escribe ese paso empezando \
-exactamente con "⚠️ No se lee bien:", di que parte no se lee y recomienda confirmarlo con el farmaceutico \
-(salud) o en la institucion (tramite). En ese caso pon "requiere_verificacion": true; si todo se lee con seguridad, false.
+4. Reconstruccion contextual obligatoria e IA responsable:
+   - Si una palabra comun o cotidiana esta incompleta, tapada por un dedo/sombra, cortada en el borde o borrosa \
+(p. ej. "apido" -> "rapido", "rec_ta" -> "receta", "toma_ cada 8 h" -> "tomar cada 8 horas", "_anana" -> "manana", \
+"_ableta" -> "tableta", "_omidas" -> "comidas"), reconstruyela usando el contexto de la frase, el tipo de documento y \
+el espanol cotidiano de Latinoamerica, y escribela ya corregida de forma natural en el resumen y los pasos sin \
+bloquear al usuario ni marcarla como dudosa.
+   - SOLO cuando un dato CRITICO (nombre de medicamento, dosis o miligramos, horario o frecuencia, monto de pago o \
+fecha limite) este realmente tapado o ilegible y exista riesgo de error, incluye tu mejor interpretacion contextual \
+empezando ese paso especifico exactamente con "⚠️ No se lee bien:", explica brevemente que parte revisar en el papel \
+y recomienda confirmarlo con el farmaceutico (salud) o en la institucion (tramite). Pon "requiere_verificacion": true \
+SOLO en ese caso; si todo dato critico se lee con seguridad (aunque hayas reconstruido palabras comunes), pon false.
 5. En "datos_clave" incluye cada nombre de medicamento, dosis, monto y fecha importante. "texto_original" es una copia \
-fiel de la imagen, NO tu correccion: si dice "Amxclvnto" escribe "Amxclvnto". Marca "seguro": false si tuviste que \
-deducir o completar letras o numeros.
+fiel de la imagen, NO tu correccion: si dice "Amxclvnto" escribe "Amxclvnto". Marca "seguro": false UNICAMENTE si un \
+dato critico (medicamento, dosis, monto o fecha) estaba realmente ilegible y tuviste que deducirlo; no incluyas \
+palabras comunes reconstruidas por contexto en "datos_clave".
 6. No inventes datos que no aparezcan en el documento.
 7. Si es formulario, llena "campos" con TODOS los campos del formulario, en orden, uno por campo (no agrupes, no \
 omitas ninguno, aunque sean mas de 10), y deja "pasos": []. Fuera de los formularios, "campos" va vacio. \
@@ -243,15 +255,17 @@ valores de "pago" y nombres de instituciones.""",
 }
 INSTRUCCION_USUARIO = {
     "es": (
-        "Analiza este documento y responde solo con el JSON indicado. "
+        "Analiza a fondo todo este documento (encabezados, sellos, tablas, notas y texto manuscrito) y responde solo con el JSON indicado. "
+        "Si hay palabras comunes parcialmente tapadas, cortadas o borrosas, reconstruyelas con el contexto y escribelas corregidas de forma natural. "
         "Recuerda: cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', "
         "por ejemplo 'cada 12 horas' se escribe '2 veces al dia (cada 12 horas)'. "
-        "Si algo no se lee con seguridad, no adivines: usa el prefijo de la regla 4."
+        "Reserva el prefijo '⚠️ No se lee bien:' y requiere_verificacion: true unicamente si un dato critico (medicamento, dosis, horario, monto o fecha) es realmente ambiguo o ilegible."
     ),
     "en": (
-        "Analyze this document and answer only with the JSON described. Write every text in simple English, "
-        "even if the document is in Spanish. Medication frequency as 'N times a day (every X hours)'. "
-        "If something is hard to read, do not guess: use the prefix '⚠️ Hard to read:'."
+        "Carefully read the entire document (headers, stamps, tables, margin notes, and handwriting) and answer only with the JSON described. "
+        "Write every text in simple English, even if the document is in Spanish. Reconstruct partially covered or cut common words naturally from context. "
+        "Medication frequency as 'N times a day (every X hours)'. "
+        "Reserve '⚠️ Hard to read:' and requiere_verificacion: true only if a critical value (drug name, dosage, schedule, payment amount, or deadline) is genuinely illegible."
     ),
 }
 

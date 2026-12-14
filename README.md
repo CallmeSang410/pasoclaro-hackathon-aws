@@ -403,11 +403,11 @@ Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas está
 - **URL pública en vivo (AWS Amplify, `us-east-2`):** https://main.d13nvr4tlyy3zs.amplifyapp.com
 - **App ID en Amplify:** `d13nvr4tlyy3zs` (rama `main`)
 
-Interfaz web en HTML, CSS y JavaScript puro (sin React ni compilación), pensada para adultos mayores y personas con discapacidad en Latinoamérica:
+Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilación), responsiva (móvil y escritorio `>= 960 px`) y pensada para adultos mayores y personas con discapacidad en Latinoamérica:
 
-- **Idioma inicial y selector:** arranca siempre en **Español (`es`)** por defecto si aún no hay preferencia guardada en `localStorage`, con selector **Español / English** persistente.
-- **Compresión en el navegador:** redimensiona la foto en `<canvas>` a máximo `1600 px` de lado, la convierte a JPEG (calidad `0.8`, límite `4 MB`) y envía el base64 limpio (sin prefijo `data:image/jpeg;base64,`) a `POST /documentos`.
-- **Pantalla de resultado accesible:** tarjetas grandes (`>= 56 px`, fuente `>= 18 px`), progreso en tiempo real (`PUT /documentos/{id}/progreso`), banner y resaltado amarillo para pasos con `⚠️` (`requiere_verificacion`), lectura en voz alta con Amazon Polly (`POST /audio`), traducción español/inglés (`POST /traducir`), foto original (`GET /documentos/{id}`) e historial en **Mis documentos** (`GET /documentos`).
+- **Identidad, tema y tipografía:** marca **ClarIA** con logo SVG inline (`Outfit` + `Nunito`), **Modo Claro** (`#F7F3EC`) y **Modo Oscuro** (`#0B1320`) mediante `data-theme`, escalado tipográfico `A+` en 3 niveles (`18 px`, `21 px` y `24 px`) y selector **Español (`es`) / English (`en`)** que arranca siempre en `es` si no hay preferencia previa en `localStorage`.
+- **Captura inteligente y compresión:** cámara directa en celular, modal de **Webcam** en computadora (`getUserMedia`), galería/archivo, **Drag & Drop** y pegado con `Ctrl + V`; redimensiona la imagen en `<canvas>` a máximo `1800 px` de lado en JPEG (calidad `0.88`, límite `4 MB`) y envía el base64 puro a `POST /documentos`.
+- **Escaneo Inteligente y Resultado:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), alertas `⚠️`, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
 
 ### Correr localmente
 
