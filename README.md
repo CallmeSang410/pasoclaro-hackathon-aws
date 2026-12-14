@@ -597,7 +597,7 @@ Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas está
 ## Frontend (`/frontend`) y AWS Amplify
 
 - **URL pública en vivo (AWS Amplify, `us-east-2`):** https://claria.amplify.app/
-- **App en Amplify:** `claria` (rama `main`)
+- **App en Amplify:** `claria` (Amplify Gen 3, entorno `production`)
 
 Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilación), responsiva (móvil y escritorio `>= 960 px`) y pensada para adultos mayores y personas con discapacidad en Latinoamérica:
 
@@ -622,4 +622,16 @@ Luego abre la URL local que imprime `serve` (por defecto `http://localhost:3000`
 zip -j pasoclaro-frontend-amplify.zip frontend/index.html frontend/styles.css frontend/app.js frontend/manifest.json
 ```
 
-2. Sube y despliega el `.zip` mediante AWS CLI (`aws amplify create-deployment`, `PUT` a `zipUploadUrl`, `aws amplify start-deployment` sobre la app `claria` con su App ID, rama `main`) o desde la consola de AWS Amplify (**Deploy without Git** en `us-east-2`).
+2. Despliega el `.zip` en producción con la CLI de Amplify Gen 3 (incluida en la AWS CLI). `--prebuilt` sube los
+   archivos tal cual, sin compilar nada, y el comando espera hasta que el despliegue termina:
+
+```bash
+aws amplifygen3 deploy --prebuilt pasoclaro-frontend-amplify.zip --app claria -e production --region us-east-2
+```
+
+   Al terminar imprime `Deployment succeeded!`, la URL (`Visit:`) y el enlace a la consola (`Monitor:`).
+
+> `claria` es una app de **Amplify Gen 3**: los comandos de la API clásica (`aws amplify list-apps`,
+> `create-deployment`, `start-deployment`) no la ven. Para ver sus despliegues:
+> `aws amplifygen3 deployment list --env production --app claria --region us-east-2`.
+> Para volver al despliegue anterior: `aws amplifygen3 rollback --env production --app claria --region us-east-2`.
