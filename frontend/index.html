@@ -326,6 +326,31 @@
             <p id="aviso-text" class="aviso-text"></p>
           </aside>
 
+          <!-- Pregúntale a ClarIA -->
+          <section id="ask-card" class="card ask-card no-print is-hidden" aria-labelledby="ask-heading">
+            <h2 id="ask-heading" class="ask-heading">💬 Pregúntale a ClarIA</h2>
+            <p id="ask-desc" class="ask-desc">Escribe o di una pregunta sobre este documento.</p>
+            <form id="ask-form" class="ask-form" novalidate>
+              <label for="ask-input" id="ask-label" class="form-label">Tu pregunta</label>
+              <div class="ask-input-row">
+                <input id="ask-input" type="text" class="ask-input" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="Ej. ¿Puedo tomar la metformina sin comida?">
+                <button type="button" id="btn-ask-mic" class="mic-btn ask-mic-btn is-hidden" aria-pressed="false" aria-label="Preguntar con la voz">
+                  <span aria-hidden="true">🎙️</span><span id="ask-mic-label" class="ask-mic-label is-hidden">Escuchando</span>
+                </button>
+              </div>
+              <button type="submit" id="btn-ask-submit" class="btn btn-primary btn-full ask-submit">Preguntar</button>
+            </form>
+            <p id="ask-status" class="ask-status" role="status" aria-live="polite"></p>
+            <div id="ask-answer" class="ask-answer is-hidden" aria-live="polite">
+              <p id="ask-answer-question" class="ask-answer-question"></p>
+              <p id="ask-answer-heading" class="ask-answer-heading">Respuesta de ClarIA</p>
+              <p id="ask-answer-text" class="ask-answer-text"></p>
+              <button type="button" id="btn-ask-listen" class="btn btn-outline ask-listen-btn">
+                🔊 <span id="ask-listen-label">Escuchar</span>
+              </button>
+            </div>
+          </section>
+
           <!-- Barra de acciones al final (después de los pasos) -->
           <div id="result-actions-bar" class="card doc-actions-card no-print">
             <div class="doc-actions-bar">

@@ -116,7 +116,7 @@ Notas:
 - **Escala automática:** Lambda crea más instancias cuando llegan más peticiones al mismo tiempo, y DynamoDB en modo bajo demanda ajusta su capacidad solo. API Gateway tiene un límite configurado de 5 solicitudes por segundo (ráfaga de 10) para proteger la cuenta; se puede subir si el uso crece.
 - **Menos llamadas repetidas:** los audios se guardan en S3 y las traducciones en DynamoDB, así que repetir una lectura o una traducción no vuelve a llamar a Polly ni a Bedrock.
 - **Reglas en código, no solo en el prompt:** `normalizar_analisis` corrige y completa lo que devuelve el modelo: reescribe las frecuencias como "N veces al día (cada X horas)", marca con "⚠️ No se lee bien:" los datos dudosos, arma los avisos fijos por categoría, agrega las señales de alarma y construye el paso de pago y los pasos de los formularios.
-- **Pruebas automáticas:** el backend tiene **105 pruebas unitarias** (`python3 -m unittest discover -s tests` en `backend/`), que no llaman a AWS.
+- **Pruebas automáticas:** el backend tiene **122 pruebas unitarias** (`python3 -m unittest discover -s tests` en `backend/`), que no llaman a AWS.
 - **Despliegue repetible:** `backend/scripts/deploy.sh` crea o actualiza el rol, la Lambda, el API, las rutas y los permisos.
 
 ---
@@ -212,6 +212,7 @@ Los documentos guardados antes de este cambio (con `aviso_medico`) se devuelven 
 | `PUT /documentos/{id}` | Edita título, nota personal y/o pasos de un documento | Path: `id`, `session_id`, Body: `{tipo_documento?, nota_personal?, pasos?}` |
 | `DELETE /documentos/{id}` | Elimina el documento en DynamoDB y su imagen/audio en S3 | Path: `id`, `session_id` (query o body) |
 | `PUT /documentos/{id}/progreso` | Marca pasos completados (índices base 0) | Path: `id`, Query: `session_id`, Body: `pasos_completados` |
+| `POST /documentos/{id}/preguntar` | "Pregúntale a ClarIA": responde una pregunta solo con el documento | Path: `id`, Body: `{session_id, pregunta, idioma?}` |
 | `POST /audio` | Genera o reutiliza MP3 de Polly (URL prefirmada 1 h) | Body: `{session_id, doc_id, idioma?}` o `{texto, idioma?}` |
 | `POST /traducir` | Traduce documento guardado (caché DynamoDB) o texto/pasos | Body: `{session_id, doc_id, idioma_destino}` o `{pasos/resumen/texto, idioma_destino}` |
 
@@ -442,6 +443,35 @@ Response `200`: el documento actualizado más el campo calculado `progreso`.
 Errores: `400` si falta `session_id` o `pasos_completados`, si no es una lista de enteros o si algún índice no
 existe (`"Indices fuera de rango [8, 99]: el documento tiene 8 pasos (0 a 7)"`); `404` si el documento no existe.
 
+### `POST /documentos/{id}/preguntar`
+
+"Pregúntale a ClarIA": responde una pregunta sobre un documento ya analizado, usando **solo** el análisis guardado en
+DynamoDB (tipo, resumen, explicación sencilla, pasos, aviso y nota personal). Llama a Nova Lite; no guarda nada.
+
+```json
+{ "session_id": "sesion-prueba", "pregunta": "¿Puedo tomar la metformina sin comida?", "idioma": "es" }
+```
+
+```json
+{
+  "doc_id": "…",
+  "pregunta": "¿Puedo tomar la metformina sin comida?",
+  "respuesta": "No. Tu receta dice que tomes 1 tableta de Metformina 850 mg con los alimentos. Ante cualquier duda, consulta a tu médico o farmacéutico.",
+  "en_documento": true,
+  "idioma": "es"
+}
+```
+
+- `pregunta`: texto de 1 a 300 caracteres. `session_id` va en el body (o en la query). `idioma` es opcional
+  (`"es"` | `"en"`, por defecto el del documento); el frontend manda el idioma de la interfaz.
+- Reglas aplicadas en código: máximo 3 oraciones. En preguntas de salud (documento de salud o pregunta sobre
+  medicamentos, síntomas, etc.) la última oración es siempre el recordatorio fijo de consultar al médico o farmacéutico.
+- Si la respuesta no está en el documento (`"en_documento": false`), se devuelve un texto fijo, sin nada del modelo:
+  "Esa información no aparece en este documento." más a quién consultar (médico o farmacéutico, o la institución).
+  Lo mismo si Nova no devuelve un JSON válido.
+- Errores: `400` (falta `session_id` o `pregunta`, pregunta de más de 300 caracteres, `idioma` inválido; se valida
+  antes de llamar a AWS), `404` (documento no encontrado). Para escucharla: `POST /audio` con `{texto, idioma}`.
+
 ### `POST /audio`
 
 Genera un mp3 con Amazon Polly (engine `standard`; voz `Lupe` para `"es"`, `Joanna` para `"en"`) y devuelve una URL
@@ -566,8 +596,8 @@ Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas está
 
 ## Frontend (`/frontend`) y AWS Amplify
 
-- **URL pública en vivo (AWS Amplify, `us-east-2`):** https://main.d13nvr4tlyy3zs.amplifyapp.com
-- **App ID en Amplify:** `d13nvr4tlyy3zs` (rama `main`)
+- **URL pública en vivo (AWS Amplify, `us-east-2`):** https://claria.amplify.app/
+- **App en Amplify:** `claria` (rama `main`)
 
 Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilación), responsiva (móvil y escritorio `>= 960 px`) y pensada para adultos mayores y personas con discapacidad en Latinoamérica:
 
@@ -592,4 +622,4 @@ Luego abre la URL local que imprime `serve` (por defecto `http://localhost:3000`
 zip -j pasoclaro-frontend-amplify.zip frontend/index.html frontend/styles.css frontend/app.js frontend/manifest.json
 ```
 
-2. Sube y despliega el `.zip` mediante AWS CLI (`aws amplify create-deployment`, `PUT` a `zipUploadUrl`, `aws amplify start-deployment` sobre la app `d13nvr4tlyy3zs`, rama `main`) o desde la consola de AWS Amplify (**Deploy without Git** en `us-east-2`).
+2. Sube y despliega el `.zip` mediante AWS CLI (`aws amplify create-deployment`, `PUT` a `zipUploadUrl`, `aws amplify start-deployment` sobre la app `claria` con su App ID, rama `main`) o desde la consola de AWS Amplify (**Deploy without Git** en `us-east-2`).

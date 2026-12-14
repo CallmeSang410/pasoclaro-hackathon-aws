@@ -1583,6 +1583,131 @@ html[data-theme="dark"] .step-card.is-active {
   color: var(--text);
 }
 
+/* PREGÚNTALE A CLARIA */
+.ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ask-heading {
+  margin: 0;
+  font-size: 1.3rem;
+  color: var(--text);
+}
+
+.ask-desc {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.ask-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--outline-border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: max(16px, 1rem);
+}
+
+.ask-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ask-mic-btn {
+  min-width: 52px;
+  min-height: 52px;
+  font-size: 1.2rem;
+}
+
+.ask-mic-label {
+  font-size: max(16px, 0.9rem);
+}
+
+.ask-mic-btn.is-listening {
+  animation: speakPulse 1.4s ease-in-out infinite;
+}
+
+.ask-submit {
+  font-size: max(16px, 1rem);
+}
+
+.ask-status {
+  margin: 0;
+  font-size: max(16px, 1rem);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ask-status:empty {
+  display: none;
+}
+
+.ask-status.is-listening {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--danger-soft-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-soft-fg);
+}
+
+.ask-status.is-error {
+  color: var(--danger-soft-fg);
+}
+
+.ask-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--simple-bg);
+  border: 1px solid var(--surface-border);
+  border-left: 4px solid var(--simple-border);
+}
+
+.ask-answer-question {
+  margin: 0;
+  font-size: max(16px, 0.95rem);
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.ask-answer-heading {
+  margin: 0;
+  font-family: "Outfit", sans-serif;
+  font-size: max(16px, 1rem);
+  font-weight: 700;
+  color: var(--simple-heading);
+}
+
+.ask-answer-text {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--simple-fg);
+}
+
 /* MOBILE BOTTOM NAV */
 .mobile-bottom-nav {
   position: fixed;

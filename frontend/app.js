@@ -190,6 +190,26 @@
       nextStep: "Siguiente →",
       doneBadge: "Completado",
       avisoHeading: "Aviso importante",
+      askHeading: "💬 Pregúntale a ClarIA",
+      askDesc: "Escribe o di una pregunta sobre este documento. ClarIA responde solo con lo que dice el papel.",
+      askLabel: "Tu pregunta",
+      askPlaceholder: {
+        salud: "Ej. ¿Puedo tomar la metformina sin comida?",
+        tramite: "Ej. ¿Hasta qué día puedo pagar?",
+        formulario: "Ej. ¿Qué escribo en el campo de dirección?",
+        otro: "Ej. ¿Qué tengo que hacer primero?",
+      },
+      askSubmit: "Preguntar",
+      askThinking: "ClarIA está buscando la respuesta en tu documento...",
+      askEmpty: "Escribe tu pregunta primero.",
+      askMicAria: "Preguntar con la voz",
+      askMicStopAria: "Dejar de escuchar",
+      askListening: "🎙️ Escuchando... haz tu pregunta ahora.",
+      askListeningShort: "Escuchando",
+      askYouAsked: (q) => `Tu pregunta: «${q}»`,
+      askAnswerHeading: "Respuesta de ClarIA",
+      askListen: "Escuchar",
+      askListenAria: "Escuchar la respuesta",
       recentProgress: (d, t) => `${d} de ${t} pasos`,
       recentDone: "Completado",
       editDoc: "Editar",
@@ -437,6 +457,26 @@
       nextStep: "Next →",
       doneBadge: "Completed",
       avisoHeading: "Important notice",
+      askHeading: "💬 Ask ClarIA",
+      askDesc: "Type or say a question about this document. ClarIA only answers with what the paper says.",
+      askLabel: "Your question",
+      askPlaceholder: {
+        salud: "E.g. Can I take metformin without food?",
+        tramite: "E.g. What is the last day to pay?",
+        formulario: "E.g. What do I write in the address field?",
+        otro: "E.g. What should I do first?",
+      },
+      askSubmit: "Ask",
+      askThinking: "ClarIA is looking for the answer in your document...",
+      askEmpty: "Type your question first.",
+      askMicAria: "Ask by voice",
+      askMicStopAria: "Stop listening",
+      askListening: "🎙️ Listening... ask your question now.",
+      askListeningShort: "Listening",
+      askYouAsked: (q) => `You asked: "${q}"`,
+      askAnswerHeading: "ClarIA's answer",
+      askListen: "Listen",
+      askListenAria: "Listen to the answer",
       recentProgress: (d, t) => `${d} of ${t} steps`,
       recentDone: "Completed",
       editDoc: "Edit",
@@ -547,6 +587,9 @@
     pendingDarkUpload: null,
     activeRecognition: null,
     activeDictateTarget: null,
+    askBusy: false,
+    askRequestId: 0,
+    askAnswer: null, // { pregunta, respuesta, idioma }
     speakingNode: null,
     speechSessionId: 0,
     googleUser: loadStoredGoogleUser(),
@@ -678,6 +721,22 @@
     avisoCard: document.getElementById("aviso-card"),
     avisoHeading: document.getElementById("aviso-heading"),
     avisoText: document.getElementById("aviso-text"),
+    askCard: document.getElementById("ask-card"),
+    askHeading: document.getElementById("ask-heading"),
+    askDesc: document.getElementById("ask-desc"),
+    askLabel: document.getElementById("ask-label"),
+    askForm: document.getElementById("ask-form"),
+    askInput: document.getElementById("ask-input"),
+    btnAskMic: document.getElementById("btn-ask-mic"),
+    askMicLabel: document.getElementById("ask-mic-label"),
+    btnAskSubmit: document.getElementById("btn-ask-submit"),
+    askStatus: document.getElementById("ask-status"),
+    askAnswer: document.getElementById("ask-answer"),
+    askAnswerQuestion: document.getElementById("ask-answer-question"),
+    askAnswerHeading: document.getElementById("ask-answer-heading"),
+    askAnswerText: document.getElementById("ask-answer-text"),
+    btnAskListen: document.getElementById("btn-ask-listen"),
+    askListenLabel: document.getElementById("ask-listen-label"),
     btnDeleteDoc: document.getElementById("btn-delete-doc"),
     deleteDocLabel: document.getElementById("delete-doc-label"),
 
@@ -1035,6 +1094,7 @@
     el.btnResTourVisual.textContent = s.resTourVisualBtn;
     el.btnResTourSkip.textContent = s.resTourSkipBtn;
 
+    applyAskTexts();
     renderDocsList();
     if (state.currentDoc && state.activeView === "result") {
       renderResult();
@@ -1307,6 +1367,7 @@
 
   function stopAudioAndSpeech() {
     state.speechSessionId += 1;
+    stopAskAudio();
     setSpeakingNode(null);
     el.audioPlayer.pause();
     el.audioPlayer.removeAttribute("src");
@@ -1416,6 +1477,7 @@
     state.enhanced = false;
     applyViewerState();
     stopAudioAndSpeech();
+    resetAsk();
     renderResult();
     showView("result");
     fetchDocumentPhoto(doc.doc_id);
@@ -2349,9 +2411,10 @@
   }
 
   function initDictationSupport() {
-    if (!SpeechRec) return;
+    if (!SpeechRec) return; // no Web Speech API: the mic buttons stay hidden
     el.btnDictateSearch.classList.remove("is-hidden");
     el.btnDictateNote.classList.remove("is-hidden");
+    el.btnAskMic.classList.remove("is-hidden");
   }
 
   function stopDictation() {
@@ -2368,6 +2431,7 @@
     el.btnDictateSearch.setAttribute("aria-pressed", "false");
     el.btnDictateNote.classList.remove("is-listening");
     el.btnDictateNote.setAttribute("aria-pressed", "false");
+    setAskListening(false);
   }
 
   function toggleDictation(target) {
@@ -2379,21 +2443,33 @@
     stopDictation();
 
     const rec = new SpeechRec();
-    rec.lang = state.uiLang === "en" ? "en-US" : "es-MX";
+    if (target === "ask") {
+      rec.lang = state.uiLang === "en" ? "en-US" : "es-ES";
+    } else {
+      rec.lang = state.uiLang === "en" ? "en-US" : "es-MX";
+    }
     rec.interimResults = false;
     rec.maxAlternatives = 1;
 
-    const btn = target === "search" ? el.btnDictateSearch : el.btnDictateNote;
     state.activeRecognition = rec;
     state.activeDictateTarget = target;
-    btn.classList.add("is-listening");
-    btn.setAttribute("aria-pressed", "true");
-    showToast(t().dictatingToast);
+    if (target === "ask") {
+      setAskListening(true);
+    } else {
+      const btn = target === "search" ? el.btnDictateSearch : el.btnDictateNote;
+      btn.classList.add("is-listening");
+      btn.setAttribute("aria-pressed", "true");
+      showToast(t().dictatingToast);
+    }
 
     rec.onresult = (event) => {
       const spoken = String(event.results?.[0]?.[0]?.transcript || "").trim();
       if (!spoken) return;
-      if (target === "search") {
+      if (target === "ask") {
+        el.askInput.value = spoken.slice(0, 300);
+        stopDictation();
+        submitQuestion();
+      } else if (target === "search") {
         el.docsSearch.value = spoken;
         state.searchQuery = spoken;
         renderDocsList();
@@ -2403,8 +2479,11 @@
         el.editNoteInput.focus();
       }
     };
-    rec.onerror = () => {
-      showToast(t().dictateErrorToast, true);
+    rec.onerror = (event) => {
+      // "aborted" = the user stopped it; "no-speech" = silence. Neither is worth an error message.
+      if (event?.error !== "aborted" && event?.error !== "no-speech") {
+        showToast(t().dictateErrorToast, true);
+      }
       stopDictation();
     };
     rec.onend = () => {
@@ -2415,6 +2494,138 @@
     } catch {
       showToast(t().dictateErrorToast, true);
       stopDictation();
+    }
+  }
+
+  // "Pregúntale a ClarIA": POST /documentos/{id}/preguntar answers only from the analyzed document.
+  const askAudio = new Audio();
+
+  function stopAskAudio() {
+    askAudio.pause();
+    askAudio.removeAttribute("src");
+  }
+
+  function applyAskTexts() {
+    const s = t();
+    const cat = state.currentDoc?.categoria;
+    el.askHeading.textContent = s.askHeading;
+    el.askDesc.textContent = s.askDesc;
+    el.askLabel.textContent = s.askLabel;
+    el.askInput.placeholder = s.askPlaceholder[cat] || s.askPlaceholder.otro;
+    el.btnAskSubmit.textContent = s.askSubmit;
+    el.askMicLabel.textContent = s.askListeningShort;
+    const listening = state.activeDictateTarget === "ask";
+    el.btnAskMic.setAttribute("aria-label", listening ? s.askMicStopAria : s.askMicAria);
+    el.askAnswerHeading.textContent = s.askAnswerHeading;
+    el.askListenLabel.textContent = s.askListen;
+    el.btnAskListen.setAttribute("aria-label", s.askListenAria);
+    if (state.askAnswer) {
+      el.askAnswerQuestion.textContent = s.askYouAsked(state.askAnswer.pregunta);
+    }
+  }
+
+  function setAskStatus(text, kind = "") {
+    el.askStatus.textContent = text;
+    el.askStatus.classList.toggle("is-listening", kind === "listening");
+    el.askStatus.classList.toggle("is-error", kind === "error");
+  }
+
+  function setAskListening(on) {
+    el.btnAskMic.classList.toggle("is-listening", on);
+    el.btnAskMic.setAttribute("aria-pressed", String(on));
+    el.btnAskMic.setAttribute("aria-label", on ? t().askMicStopAria : t().askMicAria);
+    el.askMicLabel.classList.toggle("is-hidden", !on);
+    if (on) {
+      setAskStatus(t().askListening, "listening");
+    } else if (el.askStatus.classList.contains("is-listening")) {
+      setAskStatus("");
+    }
+  }
+
+  function resetAsk() {
+    state.askRequestId += 1; // ignore a late answer for the previous document
+    state.askBusy = false;
+    state.askAnswer = null;
+    if (state.activeDictateTarget === "ask") stopDictation();
+    stopAskAudio();
+    el.askInput.value = "";
+    el.btnAskSubmit.disabled = false;
+    setAskStatus("");
+    el.askAnswer.classList.add("is-hidden");
+    el.askAnswerText.textContent = "";
+    el.askAnswerQuestion.textContent = "";
+    // A photo with no usable document ("otro" with no steps) has nothing to ask about.
+    const doc = state.currentDoc;
+    const nada = !doc || (doc.categoria === "otro" && !(doc.pasos || []).length);
+    el.askCard.classList.toggle("is-hidden", nada);
+    applyAskTexts();
+  }
+
+  async function submitQuestion() {
+    const doc = state.currentDoc;
+    if (!doc || state.askBusy) return;
+    const s = t();
+    const pregunta = el.askInput.value.replace(/\s+/g, " ").trim();
+    if (!pregunta) {
+      setAskStatus(s.askEmpty, "error");
+      el.askInput.focus();
+      return;
+    }
+    const reqId = ++state.askRequestId;
+    state.askBusy = true;
+    el.btnAskSubmit.disabled = true;
+    stopAskAudio();
+    setAskStatus(s.askThinking);
+    try {
+      const res = await requestApi("POST", `/documentos/${encodeURIComponent(doc.doc_id)}/preguntar`, {
+        session_id: state.sessionId,
+        pregunta,
+        idioma: state.uiLang === "en" ? "en" : "es",
+      });
+      if (reqId !== state.askRequestId) return;
+      state.askAnswer = { pregunta, respuesta: String(res.respuesta || ""), idioma: res.idioma || state.uiLang };
+      el.askAnswerQuestion.textContent = t().askYouAsked(pregunta);
+      el.askAnswerText.textContent = state.askAnswer.respuesta;
+      el.askAnswer.classList.remove("is-hidden");
+      el.askInput.value = "";
+      setAskStatus("");
+    } catch (err) {
+      if (reqId !== state.askRequestId) return;
+      setAskStatus(err.message || t().errors.generic, "error");
+    } finally {
+      if (reqId === state.askRequestId) {
+        state.askBusy = false;
+        el.btnAskSubmit.disabled = false;
+      }
+    }
+  }
+
+  async function listenAnswer() {
+    const answer = state.askAnswer;
+    if (!answer || !answer.respuesta) return;
+    if (!askAudio.paused && askAudio.src) {
+      stopAskAudio();
+      return;
+    }
+    stopAudioAndSpeech(); // never two voices at once
+    const lang = answer.idioma === "en" ? "en" : "es";
+    const cacheKey = `ask:${lang}:${answer.respuesta}`;
+    el.btnAskListen.disabled = true;
+    try {
+      let url = state.audioCache[cacheKey];
+      if (!url) {
+        const res = await requestApi("POST", "/audio", { texto: answer.respuesta, idioma: lang });
+        url = res.audio_url;
+        state.audioCache[cacheKey] = url;
+      }
+      if (state.askAnswer !== answer) return; // a new question or document arrived meanwhile
+      askAudio.src = url;
+      askAudio.playbackRate = state.slowAudio ? 0.8 : 1.0;
+      await askAudio.play();
+    } catch (err) {
+      showToast(err.message || t().errors.generic, true);
+    } finally {
+      el.btnAskListen.disabled = false;
     }
   }
 
@@ -2844,6 +3055,12 @@
 
     el.btnDictateSearch.addEventListener("click", () => toggleDictation("search"));
     el.btnDictateNote.addEventListener("click", () => toggleDictation("note"));
+    el.btnAskMic.addEventListener("click", () => toggleDictation("ask"));
+    el.askForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitQuestion();
+    });
+    el.btnAskListen.addEventListener("click", listenAnswer);
 
     const triggerGoogleAction = () => {
       if (!isGoogleConfigured()) {
