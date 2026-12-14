@@ -68,6 +68,7 @@
       celebration: "¡Listo! Completaste todos los pasos",
       translate: "Traducir",
       translating: "Traduciendo...",
+      translatingDoc: (lang) => `Traduciendo el documento al ${lang === "en" ? "inglés" : "español"}...`,
       calendar: "Recordatorio",
       calendarSaved: "Recordatorio descargado para tu calendario",
       reminderModalTitle: "⏰ Crear recordatorio",
@@ -357,6 +358,7 @@
       celebration: "All done! You completed every step",
       translate: "Translate",
       translating: "Translating...",
+      translatingDoc: (lang) => `Translating the document to ${lang === "en" ? "English" : "Spanish"}...`,
       calendar: "Reminder",
       calendarSaved: "Calendar reminder downloaded",
       reminderModalTitle: "⏰ Create reminder",
@@ -609,6 +611,7 @@
     filterType: "all",
     currentDoc: null,
     activeDocLang: "es",
+    docTranslatingTo: null, // "es" | "en" while POST /traducir runs for the open document
     translations: {},
     audioCache: {},
     slowAudio: false,
@@ -741,6 +744,7 @@
 
     btnTranslate: document.getElementById("btn-translate"),
     translateLabel: document.getElementById("translate-label"),
+    translateStatus: document.getElementById("translate-status"),
     btnCalendar: document.getElementById("btn-calendar"),
     remindersSection: document.getElementById("reminders-section"),
     remindersHeading: document.getElementById("reminders-heading"),
@@ -1549,9 +1553,14 @@
     applyViewerState();
     stopAudioAndSpeech();
     resetAsk();
+    translateSeq += 1; // a translation still running for the previous document must not touch this one
+    setDocTranslating(null);
     renderResult();
     showView("result");
     fetchDocumentPhoto(doc.doc_id);
+    if (state.activeDocLang !== state.uiLang) {
+      translateDocTo(state.uiLang); // shown in the interface language (cached translation or POST /traducir)
+    }
     if (
       !localStorage.getItem(STORAGE_RESULT_TOUR_SEEN) &&
       !state.hadPriorHistory &&
@@ -1724,7 +1733,7 @@
 
     el.btnAudioSpeed.textContent = state.slowAudio ? s.speedNormal : s.speedSlow;
     el.btnAudioSpeed.setAttribute("aria-pressed", String(state.slowAudio));
-    el.translateLabel.textContent = s.translate;
+    el.translateLabel.textContent = state.docTranslatingTo ? s.translating : s.translate;
 
     const hasWarningStep = pasos.some((step) => String(step).includes("⚠️"));
     const showVerifyBanner = doc.requiere_verificacion === true && hasWarningStep;
@@ -1908,43 +1917,70 @@
     }
   }
 
-  async function handleTranslate() {
+  function handleTranslate() {
+    if (!state.currentDoc) return;
+    translateDocTo(state.activeDocLang === "es" ? "en" : "es");
+  }
+
+  // Only the latest request may switch the document's language (fast ES/EN toggles, opening another document).
+  let translateSeq = 0;
+
+  function setDocTranslating(lang) {
+    state.docTranslatingTo = lang;
+    el.btnTranslate.disabled = Boolean(lang);
+    el.translateLabel.textContent = lang ? t().translating : t().translate;
+    el.translateStatus.textContent = lang ? t().translatingDoc(lang) : "";
+    el.translateStatus.classList.toggle("is-hidden", !lang);
+  }
+
+  function showDocIn(lang) {
+    state.activeDocLang = lang;
+    stopAudioAndSpeech(); // the next "Escuchar" uses the voice of the language now shown
+    renderResult();
+    syncAskLanguage(); // question and answer of "Pregúntale a ClarIA" follow the document
+  }
+
+  // Same flow as the Traducir button, also used by the ES/EN header button and when a document is opened.
+  // Translations are cached in state.translations and in the document object, so going back and forth between
+  // languages (or reopening the document from "Mis documentos") never calls POST /traducir again.
+  async function translateDocTo(targetLang) {
     const doc = state.currentDoc;
     if (!doc) return;
-
-    const targetLang = state.activeDocLang === "es" ? "en" : "es";
-    if (state.translations[targetLang]) {
-      state.activeDocLang = targetLang;
-      stopAudioAndSpeech();
-      renderResult();
+    const seq = ++translateSeq;
+    setDocTranslating(null);
+    if (state.activeDocLang === targetLang) {
       syncAskLanguage();
       return;
     }
-
-    el.btnTranslate.disabled = true;
-    el.translateLabel.textContent = t().translating;
+    if (state.translations[targetLang]) {
+      showDocIn(targetLang);
+      return;
+    }
+    setDocTranslating(targetLang);
     try {
       const res = await requestApi("POST", "/traducir", {
         session_id: state.sessionId,
         doc_id: doc.doc_id,
         idioma_destino: targetLang,
       });
-      state.translations[targetLang] = {
+      const tr = {
         tipo_documento: res.tipo_documento || "",
         resumen: res.resumen || "",
         explicacion_sencilla: res.explicacion_sencilla || "",
         pasos: Array.isArray(res.pasos) ? res.pasos : [],
         aviso: res.aviso || "",
       };
-      state.activeDocLang = targetLang;
-      stopAudioAndSpeech();
-      renderResult();
-      syncAskLanguage();
+      doc.traducciones = { ...(doc.traducciones || {}), [targetLang]: tr };
+      if (state.currentDoc !== doc) return;
+      state.translations[targetLang] = tr;
+      if (seq === translateSeq) showDocIn(targetLang);
     } catch (err) {
-      showToast(err.message, true);
-      renderResult();
+      if (seq === translateSeq && state.currentDoc === doc) showToast(err.message, true);
     } finally {
-      el.btnTranslate.disabled = false;
+      if (seq === translateSeq) {
+        setDocTranslating(null);
+        if (state.currentDoc === doc) renderResult();
+      }
     }
   }
 
@@ -3193,6 +3229,9 @@
     state.uiLang = lang === "en" ? "en" : "es";
     localStorage.setItem(STORAGE_LANG, state.uiLang);
     applyUiLanguage();
+    if (state.currentDoc && state.activeView === "result") {
+      translateDocTo(state.uiLang); // the open document follows the interface language
+    }
   }
 
   function setTheme(theme) {

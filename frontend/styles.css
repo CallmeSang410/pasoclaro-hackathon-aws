@@ -1138,6 +1138,42 @@ h3,
   line-height: 1.22;
 }
 
+/* Shown while the document is being translated to the interface language */
+.translate-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  font-size: max(16px, 0.9rem);
+  font-weight: 700;
+}
+
+.translate-status::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: translateSpin 0.8s linear infinite;
+}
+
+@keyframes translateSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .translate-status::before {
+    animation: none;
+  }
+}
+
 .edit-title-btn {
   flex-shrink: 0;
 }
