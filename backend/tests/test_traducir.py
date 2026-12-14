@@ -96,6 +96,7 @@ class TestTraducirDocumento(unittest.TestCase):
         nova_json = {
             "tipo_documento": "Medical prescription",
             "resumen": "Prescription with Losartán 50 mg.",
+            "explicacion_sencilla": "This prescription helps control blood pressure using Losartán 50 mg.",
             "pasos": ["Take Losartán 50 mg every 24 hours.", "No se lee bien: the signature."],
             "aviso": "This information does not replace a consultation with a health professional.",
         }
@@ -109,6 +110,7 @@ class TestTraducirDocumento(unittest.TestCase):
         body = json.loads(r["body"])
         self.assertFalse(body["reutilizado"])
         self.assertEqual(body["idioma"], "en")
+        self.assertEqual(body["explicacion_sencilla"], nova_json["explicacion_sencilla"])
         self.assertEqual(body["pasos"][0], "Take Losartán 50 mg once a day (every 24 hours).")
         self.assertEqual(body["pasos"][1], "⚠️ Hard to read: the signature.")
         fake_bedrock.converse.assert_called_once()
@@ -162,6 +164,7 @@ class TestAudioBilingue(unittest.TestCase):
                 "en": {
                     "tipo_documento": "Prescription",
                     "resumen": "Prescription.",
+                    "explicacion_sencilla": "This medicine helps relieve discomfort.",
                     "pasos": ["Drink water."],
                     "aviso": "Consult your doctor.",
                 }
@@ -184,7 +187,10 @@ class TestAudioBilingue(unittest.TestCase):
         self.assertEqual(r["statusCode"], 200)
         self.assertFalse(json.loads(r["body"])["reutilizado"])
         self.assertEqual(fake_polly.synthesize_speech.call_args.kwargs["VoiceId"], "Joanna")
-        self.assertIn("Step 1: Drink water.", fake_polly.synthesize_speech.call_args.kwargs["Text"])
+        self.assertIn(
+            "This medicine helps relieve discomfort. Step 1: Drink water.",
+            fake_polly.synthesize_speech.call_args.kwargs["Text"],
+        )
         self.assertEqual(fake_s3.put_object.call_args.kwargs["Key"], "audio/s1/d1_en.mp3")
 
     def test_audio_without_translation_returns_400(self):

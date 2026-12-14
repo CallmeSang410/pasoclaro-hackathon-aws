@@ -186,6 +186,7 @@ no una descripcion", "seguro": true o false}],
 palabras simples, empezando con un verbo (escribe, marca, elige)", "donde_encontrarlo": "en que documento o lugar \
 encuentra la persona ese dato", "privado": true o false}],
   "resumen": "UNA sola oracion corta introductoria (maximo 20 palabras) en lenguaje muy sencillo, sin repetir los pasos",
+  "explicacion_sencilla": "2 a 3 oraciones cortas (45 a 60 palabras maximo) en lenguaje cotidiano y cercano explicando que es el documento, para que sirve o que urgencia o consecuencia practica tiene",
   "pasos": ["accion concreta con los nombres, dosis, montos y fechas exactos del documento", "..."],
   "requiere_verificacion": true o false,
   "pago": {"monto": "monto total a pagar copiado exactamente como aparece, con su moneda, o null", \
@@ -241,14 +242,18 @@ tome, pague, acuda, revise, ni voseo como toma vos o pagá), sin modismos ni pal
 esten en los pasos o en el aviso. Si el documento no menciona ninguna, deja []. No inventes senales que no esten \
 escritas.
 12. Si es un recibo, factura o aviso de cobro, llena "pago" con los valores del documento (copiados tal cual, sin \
-calcular ni convertir). Si el documento no es un cobro, o un dato no aparece, usa null."""
+calcular ni convertir). Si el documento no es un cobro, o un dato no aparece, usa null.
+13. "explicacion_sencilla" es OBLIGATORIA (2 a 3 oraciones cortas, ~45-60 palabras maximo, en tono humano, cercano y facil de entender para un adulto mayor):
+   - Salud / Receta medica: explica de forma clara y responsable para que suelen indicarse esos medicamentos o cuidados (ej. "Esta receta es para tratar una infeccion y aliviar molestias: la Amoxicilina es un antibiotico que combate la infeccion y el Paracetamol ayuda a bajar la fiebre o el dolor."), sin dar diagnosticos definitivos ni reemplazar al medico.
+   - Tramite / Recibo / Factura: indica claramente que servicio o entidad cobra, el monto si aparece, y el plazo o consecuencia practica (ej. "Este es tu recibo de luz. Tienes hasta el 20 de diciembre para pagarlo y evitar recargos o que te corten el servicio."). Si hay fecha en el documento, menciona el plazo con claridad.
+   - Formulario / Carta / Otro documento: explica en palabras simples que significa ese papel y para que sirve completarlo o atenderlo."""
 
 # Appended to SYSTEM_PROMPT per request. Copied values are never translated.
 REGLA_IDIOMA = {
-    "es": "\n13. IDIOMA DE RESPUESTA: espanol.",
+    "es": "\n14. IDIOMA DE RESPUESTA: espanol.",
     "en": """
-13. IDIOMA DE RESPUESTA: INGLES. Esta regla reemplaza la regla 10. Escribe en ingles sencillo (nivel primaria) \
-TODOS los textos: tipo_documento, resumen, pasos, campos.que_escribir, campos.donde_encontrarlo y senales_alarma, \
+14. IDIOMA DE RESPUESTA: INGLES. Esta regla reemplaza la regla 10. Escribe en ingles sencillo (nivel primaria) \
+TODOS los textos: tipo_documento, resumen, explicacion_sencilla, pasos, campos.que_escribir, campos.donde_encontrarlo y senales_alarma, \
 aunque el documento este en espanol. Trata a la persona de "you". Frecuencias en ingles: "2 times a day (every 12 \
 hours)". Prefijo en ingles: "⚠️ Hard to read:" en lugar de "⚠️ No se lee bien:". NO traduzcas lo que se copia del \
 documento: datos_clave.texto_original, campos.nombre, nombres de medicamentos, montos con su moneda, fechas, \
@@ -257,7 +262,7 @@ valores de "pago" y nombres de instituciones.""",
 INSTRUCCION_USUARIO = {
     "es": (
         "Analiza a fondo todo este documento (encabezados, sellos, tablas, notas y texto manuscrito) y responde solo con el JSON indicado. "
-        "Escribe 'resumen' como UNA sola oracion corta introductoria (sin repetir los pasos) y 'pasos' como acciones atomicas (1 accion sencilla por paso). "
+        "Escribe 'resumen' como UNA sola oracion corta introductoria (sin repetir los pasos), 'explicacion_sencilla' en 2 a 3 oraciones cortas y humanas explicando para que sirve o que consecuencia/plazo tiene, y 'pasos' como acciones atomicas (1 accion sencilla por paso). "
         "Si el papel tiene manchas, sombras, arrugas u objetos tapando bordes pero lograste leer o reconstruir los datos criticos con seguridad, "
         "pon 'requiere_verificacion': false, 'seguro': true en 'datos_clave' y NO uses ⚠️ ni mensajes de error. "
         "Cada medicamento con su frecuencia como 'N veces al dia (cada X horas)', por ejemplo 'c/6h' se escribe '4 veces al dia (cada 6 horas)'. "
@@ -265,7 +270,7 @@ INSTRUCCION_USUARIO = {
     ),
     "en": (
         "Carefully read the entire document (headers, stamps, tables, margin notes, and handwriting) and answer only with the JSON described. "
-        "Write every text in simple English, even if the document is in Spanish. Keep 'resumen' to ONE short introductory sentence without repeating all steps, and keep 'pasos' atomic (1 simple action per step). "
+        "Write every text in simple English, even if the document is in Spanish. Keep 'resumen' to ONE short introductory sentence without repeating all steps, write 'explicacion_sencilla' as 2 to 3 short friendly sentences explaining what the paper is for or its practical urgency/purpose, and keep 'pasos' atomic (1 simple action per step). "
         "If the paper has stains, shadows, wrinkles, or objects partially covering edges but you confidently read or reconstructed all critical values from context, "
         "set 'requiere_verificacion': false, 'seguro': true in 'datos_clave', and do NOT add ⚠️. "
         "Medication frequency as 'N times a day (every X hours)'. "
@@ -279,6 +284,7 @@ con exactamente estas claves:
 {
   "tipo_documento": "string",
   "resumen": "string",
+  "explicacion_sencilla": "string",
   "pasos": ["string", "..."],
   "aviso": "string"
 }
@@ -424,12 +430,13 @@ def _analyze_with_nova(img, fmt, idioma="es"):
     return normalizar_analisis(_extract_json(text), idioma)
 
 
-def _translate_with_nova(tipo_documento, resumen, pasos, aviso, idioma_destino):
+def _translate_with_nova(tipo_documento, resumen, pasos, aviso, idioma_destino, explicacion_sencilla=""):
     """Translate simplified document fields via Bedrock Nova Lite while preserving steps and copied values."""
     payload = {
         "idioma_destino": idioma_destino,
         "tipo_documento": str(tipo_documento or ""),
         "resumen": str(resumen or ""),
+        "explicacion_sencilla": str(explicacion_sencilla or ""),
         "pasos": [str(p) for p in (pasos or [])],
         "aviso": str(aviso or ""),
     }
@@ -464,6 +471,9 @@ def _translate_with_nova(tipo_documento, resumen, pasos, aviso, idioma_destino):
     return {
         "tipo_documento": str(data.get("tipo_documento") or payload["tipo_documento"]),
         "resumen": normalizar_frecuencias(str(data.get("resumen") or payload["resumen"]), idioma_destino),
+        "explicacion_sencilla": normalizar_frecuencias(
+            str(data.get("explicacion_sencilla") or payload["explicacion_sencilla"]), idioma_destino
+        ),
         "pasos": pasos_out,
         "aviso": str(data.get("aviso") or payload["aviso"]),
     }
@@ -776,10 +786,12 @@ def normalizar_analisis(data, idioma="es"):
     resumen = normalizar_frecuencias(str(data.get("resumen", "")), idioma)
     if requiere:  # the summary may repeat guessed names/doses as facts, and the audio reads it first
         resumen = f"{t['resumen_verificar']} {resumen}".strip()
+    explicacion = normalizar_frecuencias(str(data.get("explicacion_sencilla", "")).strip(), idioma) or resumen
     return {
         "categoria": categoria,
         "tipo_documento": str(data.get("tipo_documento", "")),
         "resumen": resumen,
+        "explicacion_sencilla": explicacion,
         "pasos": pasos,
         "aviso": aviso,
         "requiere_verificacion": requiere,
@@ -1106,7 +1118,8 @@ def _cierre_audio(doc):
 def _texto_documento(doc):
     doc = compat_documento(dict(doc))
     etiqueta = TEXTOS[doc["idioma"]]["paso"]
-    partes = [doc.get("resumen", "")]
+    intro = str(doc.get("explicacion_sencilla") or doc.get("resumen", ""))
+    partes = [intro]
     partes += [f"{etiqueta.format(n=n)} {p}" for n, p in enumerate(doc.get("pasos", []), start=1)]
     partes.append(_cierre_audio(doc))
     # Make sure every part ends with a pause so Polly does not run sentences together.
@@ -1207,6 +1220,7 @@ def traducir_documento(event):
                     "idioma": idioma_destino,
                     "tipo_documento": doc.get("tipo_documento", ""),
                     "resumen": doc.get("resumen", ""),
+                    "explicacion_sencilla": doc.get("explicacion_sencilla", ""),
                     "pasos": doc.get("pasos", []),
                     "aviso": doc.get("aviso", ""),
                     "reutilizado": True,
@@ -1223,6 +1237,7 @@ def traducir_documento(event):
                     "idioma": idioma_destino,
                     "tipo_documento": cached.get("tipo_documento", ""),
                     "resumen": cached.get("resumen", ""),
+                    "explicacion_sencilla": cached.get("explicacion_sencilla", ""),
                     "pasos": cached.get("pasos", []),
                     "aviso": cached.get("aviso", ""),
                     "reutilizado": True,
@@ -1234,6 +1249,7 @@ def traducir_documento(event):
             doc.get("pasos", []),
             doc.get("aviso", ""),
             idioma_destino,
+            explicacion_sencilla=doc.get("explicacion_sencilla", ""),
         )
         traducciones[idioma_destino] = traducido
         try:
@@ -1250,7 +1266,7 @@ def traducir_documento(event):
             {"session_id": session_id, "doc_id": doc_id, "idioma": idioma_destino, **traducido, "reutilizado": False},
         )
 
-    if any(k in body for k in ("pasos", "resumen", "texto")):
+    if any(k in body for k in ("pasos", "resumen", "texto", "explicacion_sencilla")):
         if "texto" in body and "resumen" not in body and "pasos" not in body:
             texto = str(body.get("texto") or "").strip()
             if not texto:
@@ -1266,6 +1282,7 @@ def traducir_documento(event):
             [str(p) for p in pasos_in],
             body.get("aviso", ""),
             idioma_destino,
+            explicacion_sencilla=body.get("explicacion_sencilla", ""),
         )
         return _response(200, {"idioma": idioma_destino, **traducido, "reutilizado": False})
 

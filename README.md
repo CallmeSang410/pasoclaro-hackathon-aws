@@ -121,7 +121,8 @@ Response `201`:
 |---|---|
 | `categoria` | `"salud"`, `"tramite"`, `"formulario"` u `"otro"` (`otro` y `pasos: []` solo si la imagen no es un documento o no se lee) |
 | `tipo_documento` | p. ej. `"Receta medica"`, `"Recibo de energia electrica"` |
-| `resumen` | explicación en lenguaje simple |
+| `resumen` | oración introductoria corta en lenguaje simple |
+| `explicacion_sencilla` | interpretación práctica en 2–3 oraciones (qué es el papel, para qué sirve y su urgencia/consecuencia; también la traduce `POST /traducir` y la lee `POST /audio`) |
 | `pasos` | hasta 8 acciones (10 en formularios, un campo por paso); las que usan datos dudosos empiezan con `⚠️ No se lee bien:` |
 | `aviso` | texto fijo por categoría (salud: no sustituye la consulta médica; trámite: confirmar requisitos, montos y fechas en la institución; formulario: "Revisa todo antes de enviar o entregar el formulario.") + señales de alarma del documento, si las hay |
 | `requiere_verificacion` | `true` si algo no se leyó con seguridad |
@@ -434,7 +435,7 @@ arreglo `ROUTES` de `deploy.sh`.
 cd backend
 ./scripts/test_post_documentos.sh ../docs/ejemplos/receta-nicaragua.png mi-sesion      # prueba end-to-end contra el API (español)
 ./scripts/test_post_documentos.sh ../docs/ejemplos/recibo-luz-nicaragua.png mi-sesion   # recibo eléctrico nicaragüense ficticio
-python3 -m unittest discover -s tests                                                   # 97 pruebas unitarias (requiere boto3)
+python3 -m unittest discover -s tests                                                   # 99 pruebas unitarias (requiere boto3)
 ```
 
 Los 2 documentos ficticios impresos de contexto nicaragüense para pruebas están en `docs/ejemplos/`.
@@ -448,7 +449,7 @@ Interfaz web de **ClarIA** en HTML, CSS y JavaScript puro (sin React ni compilac
 
 - **Identidad, tema y tipografía:** marca **ClarIA** con logo SVG inline (`Outfit` + `Nunito`), **Modo Claro** (`#F7F3EC`) y **Modo Oscuro** (`#0B1320`) mediante `data-theme`, escalado tipográfico `A+` en 3 niveles (`18 px`, `21 px` y `24 px`) y selector **Español (`es`) / English (`en`)** que arranca siempre en `es` si no hay preferencia previa en `localStorage`.
 - **Captura inteligente y compresión:** cámara directa en celular, modal de **Webcam** en computadora (`getUserMedia`), galería/archivo, **Drag & Drop** y pegado con `Ctrl + V`; redimensiona la imagen en `<canvas>` a máximo `1800 px` de lado en JPEG (calidad `0.88`, límite `4 MB`) y envía el base64 puro a `POST /documentos`.
-- **Escaneo Inteligente, Resultado y CRUD:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), modal de edición accesible (`PUT /documentos/{id}`) para título, nota personal y pasos (con acceso directo **✏️ Corregir** en pasos `⚠️`), eliminación segura con modal de confirmación (`DELETE /documentos/{id}`) desde **Mis documentos** y **Resultado**, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
+- **Escaneo Inteligente, Resultado y CRUD:** pantalla de escaneo animado en 3 etapas y vista de resultado en 2 columnas en escritorio con tarjeta destacada **💡 En palabras sencillas** (`explicacion_sencilla`, con respaldo en `resumen`), reproductor de Amazon Polly (`POST /audio`, velocidad `0.8x / 1.0x`), visor de foto original con zoom, rotación y nitidez (`GET /documentos/{id}`), modo **Lista completa** o **Modo Enfoque** (`1 paso a la vez`), lectura individual con `speechSynthesis`, progreso en vivo (`PUT /documentos/{id}/progreso`), modal de edición accesible (`PUT /documentos/{id}`) para título, nota personal y pasos (con acceso directo **✏️ Corregir** en pasos `⚠️`), eliminación segura con modal de confirmación (`DELETE /documentos/{id}`) desde **Mis documentos** y **Resultado**, traducción (`POST /traducir`), compartir por WhatsApp, impresión en letra grande (`16pt`), historial buscable/filtrable (`GET /documentos`) y sincronización entre dispositivos vía `?session=<session_id>`.
 
 ### Correr localmente
 

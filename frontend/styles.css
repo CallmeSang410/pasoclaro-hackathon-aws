@@ -66,6 +66,11 @@ html[data-theme="light"] {
   --danger-border: #E8B4A2;
   --danger-soft-bg: #FDF0EB;
   --danger-soft-fg: #9E3420;
+
+  --simple-bg: #EEF4FB;
+  --simple-border: #114B8A;
+  --simple-fg: #102033;
+  --simple-heading: #114B8A;
 }
 
 html[data-theme="dark"] {
@@ -135,6 +140,11 @@ html[data-theme="dark"] {
   --danger-border: #D96B52;
   --danger-soft-bg: #2A1E1C;
   --danger-soft-fg: #FCA5A5;
+
+  --simple-bg: #16263B;
+  --simple-border: #7AB8E8;
+  --simple-fg: #F1F5F9;
+  --simple-heading: #7AB8E8;
 }
 
 :root {
@@ -1094,6 +1104,31 @@ h3,
   font-size: 0.98rem;
 }
 
+.simple-explain-card {
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--simple-bg);
+  border: 1px solid var(--surface-border);
+  border-left: 4px solid var(--simple-border);
+  color: var(--simple-fg);
+  margin-bottom: var(--space-2);
+}
+
+.simple-explain-heading {
+  margin: 0 0 6px;
+  font-family: "Outfit", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--simple-heading);
+}
+
+.simple-explain-text {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--simple-fg);
+}
+
 .doc-note-card {
   padding: 12px 16px;
   border-radius: 14px;
@@ -1989,7 +2024,8 @@ html[data-theme="dark"] .step-card.is-active {
 
   .card,
   .step-card,
-  .alert-card {
+  .alert-card,
+  .simple-explain-card {
     border: 1.5px solid #000000 !important;
     margin-bottom: 12pt;
     page-break-inside: avoid;
@@ -2000,6 +2036,7 @@ html[data-theme="dark"] .step-card.is-active {
   }
 
   .doc-summary,
+  .simple-explain-text,
   .doc-note-text,
   .step-text,
   .aviso-text,

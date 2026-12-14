@@ -104,6 +104,16 @@ class TestTextoAudio(unittest.TestCase):
         ))
         self.assertIn("Paso 1: No se lee bien: la dosis.", texto)
 
+    def test_audio_prioriza_explicacion_sencilla(self):
+        texto = _texto_documento({
+            "categoria": "salud",
+            "resumen": "Resumen corto.",
+            "explicacion_sencilla": "Esta receta ayuda a aliviar la fiebre y el dolor.",
+            "pasos": ["Tomar agua."],
+            "aviso": "Consulta a tu medico.",
+        })
+        self.assertTrue(texto.startswith("Esta receta ayuda a aliviar la fiebre y el dolor. Paso 1: Tomar agua."))
+
 
 class TestNormalizarAnalisis(unittest.TestCase):
     def test_campos_y_valores_por_defecto(self):
@@ -145,6 +155,19 @@ class TestNormalizarAnalisis(unittest.TestCase):
         })
         self.assertFalse(r["requiere_verificacion"])
         self.assertEqual(r["resumen"], "Indicaciones claras para tu receta médica.")
+        self.assertEqual(r["explicacion_sencilla"], "Indicaciones claras para tu receta médica.")
+
+    def test_explicacion_sencilla_normaliza_frecuencias(self):
+        r = normalizar_analisis({
+            "categoria": "salud",
+            "resumen": "Tu receta medica.",
+            "explicacion_sencilla": "Esta receta ayuda a bajar la presion: toma Losartan cada 24 horas.",
+            "pasos": ["Toma Losartan cada 24 horas."],
+        })
+        self.assertEqual(
+            r["explicacion_sencilla"],
+            "Esta receta ayuda a bajar la presion: toma Losartan 1 vez al día (cada 24 horas).",
+        )
 
     def test_maximo_8_pasos_y_frecuencias(self):
         r = normalizar_analisis({"pasos": ["Tomar X una vez cada 12 horas"] + [f"p{i}" for i in range(10)]})

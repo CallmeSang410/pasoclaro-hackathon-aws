@@ -78,6 +78,7 @@
       recentDone: "Completado",
       editDoc: "Editar",
       editDocAria: "Editar documento",
+      simpleExplainHeading: "💡 En palabras sencillas",
       editStep: "✏️ Corregir",
       editStepAria: (n) => `Corregir paso ${n}`,
       personalNoteHeading: "📝 Nota personal",
@@ -215,6 +216,7 @@
       recentDone: "Completed",
       editDoc: "Edit",
       editDocAria: "Edit document",
+      simpleExplainHeading: "💡 In simple words",
       editStep: "✏️ Edit",
       editStepAria: (n) => `Edit step ${n}`,
       personalNoteHeading: "📝 Personal note",
@@ -387,6 +389,9 @@
     resultTitle: document.getElementById("result-title"),
     btnEditDoc: document.getElementById("btn-edit-doc"),
     editDocLabel: document.getElementById("edit-doc-label"),
+    simpleExplainCard: document.getElementById("simple-explain-card"),
+    simpleExplainHeading: document.getElementById("simple-explain-heading"),
+    simpleExplainText: document.getElementById("simple-explain-text"),
     resultSummary: document.getElementById("result-summary"),
     docNoteCard: document.getElementById("doc-note-card"),
     docNoteLabel: document.getElementById("doc-note-label"),
@@ -589,6 +594,7 @@
     el.viewPhotoLabel.textContent = s.viewPhoto;
     el.editDocLabel.textContent = s.editDoc;
     el.btnEditDoc.setAttribute("aria-label", s.editDocAria);
+    el.simpleExplainHeading.textContent = s.simpleExplainHeading;
     el.docNoteLabel.textContent = s.personalNoteHeading;
     el.deleteDocLabel.textContent = s.deleteDoc;
     el.viewerHeading.textContent = s.viewerHeading;
@@ -963,6 +969,7 @@
       [state.activeDocLang]: {
         tipo_documento: doc.tipo_documento || "",
         resumen: doc.resumen || "",
+        explicacion_sencilla: doc.explicacion_sencilla || "",
         pasos: Array.isArray(doc.pasos) ? doc.pasos : [],
         aviso: doc.aviso || "",
       },
@@ -995,6 +1002,7 @@
     return state.translations[state.activeDocLang] || {
       tipo_documento: state.currentDoc.tipo_documento || "",
       resumen: state.currentDoc.resumen || "",
+      explicacion_sencilla: state.currentDoc.explicacion_sencilla || "",
       pasos: Array.isArray(state.currentDoc.pasos) ? state.currentDoc.pasos : [],
       aviso: state.currentDoc.aviso || "",
     };
@@ -1002,9 +1010,11 @@
 
   function buildWhatsAppHref(view, notaPersonal = "") {
     const pasos = Array.isArray(view.pasos) ? view.pasos : [];
+    const explain = String(view.explicacion_sencilla || view.resumen || "").trim();
     const lines = [
       `*ClarIA — ${view.tipo_documento || "Documento"}*`,
-      view.resumen ? `\n${view.resumen}` : "",
+      explain ? `\n💡 ${explain}` : "",
+      view.resumen && view.resumen.trim() !== explain ? `\n${view.resumen.trim()}` : "",
       notaPersonal ? `\n📝 ${notaPersonal}` : "",
       pasos.length ? "\n" + pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : "",
       view.aviso ? `\n_${view.aviso}_` : "",
@@ -1115,9 +1125,15 @@
 
     const docTitle = view.tipo_documento || s.categories.otro;
     const personalNote = String(doc.nota_personal || "").trim();
+    const simpleText = String(view.explicacion_sencilla || view.resumen || "").trim();
+    const rawSummary = String(view.resumen || "").trim();
     el.resultCategory.textContent = s.categories[doc.categoria] || s.categories.otro;
     el.resultTitle.textContent = docTitle;
-    el.resultSummary.textContent = view.resumen || "";
+    el.simpleExplainHeading.textContent = s.simpleExplainHeading;
+    el.simpleExplainText.textContent = simpleText;
+    el.simpleExplainCard.classList.toggle("is-hidden", !simpleText);
+    el.resultSummary.textContent = rawSummary && rawSummary !== simpleText ? rawSummary : "";
+    el.resultSummary.classList.toggle("is-hidden", !(rawSummary && rawSummary !== simpleText));
     el.docNoteLabel.textContent = s.personalNoteHeading;
     el.docNoteText.textContent = personalNote;
     el.docNoteCard.classList.toggle("is-hidden", !personalNote);
@@ -1342,6 +1358,7 @@
       state.translations[targetLang] = {
         tipo_documento: res.tipo_documento || "",
         resumen: res.resumen || "",
+        explicacion_sencilla: res.explicacion_sencilla || "",
         pasos: Array.isArray(res.pasos) ? res.pasos : [],
         aviso: res.aviso || "",
       };
@@ -1577,6 +1594,7 @@
         [state.activeDocLang]: {
           tipo_documento: updated.tipo_documento || "",
           resumen: updated.resumen || "",
+          explicacion_sencilla: updated.explicacion_sencilla || "",
           pasos: Array.isArray(updated.pasos) ? updated.pasos : [],
           aviso: updated.aviso || "",
         },
