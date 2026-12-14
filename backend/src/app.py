@@ -1359,7 +1359,9 @@ Reglas:
 1. Usa SOLO la informacion del documento recibido. No uses conocimiento general, no supongas y no inventes datos, \
 dosis, horarios, montos, fechas, efectos ni interacciones que no esten escritos ahi.
 2. Si la respuesta no esta en el documento, o solo se podria responder con conocimiento externo, devuelve \
-"en_documento": false y "respuesta": "".
+"en_documento": false y "respuesta": "". Si preguntan si pueden tomar, comer, beber o hacer algo que el documento \
+NO menciona (otro medicamento, alcohol, un alimento, una actividad), es "en_documento": false: que no aparezca no \
+significa que este prohibido ni permitido, asi que nunca respondas "si" ni "no" por deduccion.
 3. Si esta en el documento, devuelve "en_documento": true y una respuesta de maximo 2 oraciones cortas, en lenguaje \
 muy sencillo (nivel primaria), tratando a la persona de "tu", con los nombres, dosis, montos y fechas exactos del documento.
 4. Escribe la respuesta en el idioma indicado ("es": espanol neutro; "en": ingles sencillo), aunque el documento o la \
