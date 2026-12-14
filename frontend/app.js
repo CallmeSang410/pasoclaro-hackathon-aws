@@ -2688,7 +2688,13 @@
       const res = await requestApi("POST", `/documentos/${encodeURIComponent(doc.doc_id)}/preguntar`, {
         session_id: state.sessionId,
         pregunta,
-        idioma: state.activeDocLang === "en" ? "en" : "es", // the language the document is shown in right now
+        // Interface language, unless the person translated the document with "Traducir": then the shown language.
+        idioma:
+          state.activeDocLang !== (doc.idioma === "en" ? "en" : "es")
+            ? state.activeDocLang
+            : state.uiLang === "en"
+              ? "en"
+              : "es",
       });
       if (reqId !== state.askRequestId) return;
       const idioma = res.idioma === "en" ? "en" : "es";

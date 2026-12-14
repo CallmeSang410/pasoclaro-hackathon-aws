@@ -463,7 +463,7 @@ DynamoDB (tipo, resumen, explicación sencilla, pasos, aviso y nota personal). L
 ```
 
 - `pregunta`: texto de 1 a 300 caracteres. `session_id` va en el body (o en la query). `idioma` es opcional
-  (`"es"` | `"en"`, por defecto el del documento); el frontend manda el idioma en que se está mostrando el documento (cambia con el botón Traducir).
+  (`"es"` | `"en"`, por defecto el del documento); el frontend manda el idioma de la interfaz o, si el documento se tradujo con el botón Traducir, el idioma en que se muestra.
 - Reglas aplicadas en código: máximo 3 oraciones. En preguntas de salud (documento de salud o pregunta sobre
   medicamentos, síntomas, etc.) la última oración es siempre el recordatorio fijo de consultar al médico o farmacéutico.
 - Si la respuesta no está en el documento (`"en_documento": false`), se devuelve un texto fijo, sin nada del modelo:
